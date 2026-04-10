@@ -1,0 +1,11 @@
+Stardust App Backend - Deployment Package
+Target: AWS EC2 (stardust-server)
+Port: 5099
+Service Name: stardust-app
+
+Directory Structure:
+├── app.jar                # Backend binary
+├── .env                   # Backend credentials (DB/JWT/RDS)
+└── global-bundle.pem      # RDS Certificate
+
+Built on: Fri Apr 10 22:59:03 IST 2026

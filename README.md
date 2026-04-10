@@ -1,39 +1,24 @@
-# Stardust Vault - Backend Service (Phase 9 Stable)
+# Stardust Vault - Unified Repository
 
-This repository contains the backend API for the Stardust Vault Digital Succession Platform. It handles authentication, secure document management (AWS S3), and persistent data storage (AWS RDS).
+This repository contains both the frontend and backend components of the Stardust Vault Digital Succession Platform.
 
-## 🚀 Key Features
+## 📂 Project Structure
 
-*   **Secure Authentication**: JWT-based login with OTP verification (Twilio/WhatsApp/Email).
-*   **Asset Management**: CRUD operations for categorized user assets (Insurance, Investments, Contacts, etc.).
-*   **S3 Document Integration**: Direct document scan/upload with presigned URLs for secure viewing.
-*   **Direct-Strike Connectivity**: Optimized raw database drivers for stable AWS RDS communication.
-*   **Security Logs**: Comprehensive audit trails for user activities.
+- **`/backend`**: Node.js/Express.js backend service. Handles authentication, S3 document management, and RDS data storage.
+- **`/frontend`**: Flutter mobile application. Provides the user interface for asset management and digital vault access.
 
-## 🛠️ Tech Stack
+## 🚀 Getting Started
 
-*   **Runtime**: Node.js (v24+)
-*   **Framework**: Express.js
-*   **Database**: AWS RDS (MySQL)
-*   **Storage**: AWS S3
-*   **Authentication**: JWT & OTP (MSG91/Twilio)
+### Backend
+1. `cd backend`
+2. `npm install`
+3. Configure your `.env` file.
+4. `npm start`
 
-## 📦 Setup & Installation
+### Frontend
+1. `cd frontend`
+2. `flutter pub get`
+3. `flutter run`
 
-1.  **Clone the Repository**:
-    ```bash
-    git clone https://github.com/dev09saransh/stardust_backend.git
-    cd stardust_backend
-    ```
-
-2.  **Environment Configuration**:
-    Create a `.env` file in the root directory (refer to `.env.example` if available) and add your AWS and DB credentials.
-
-3.  **Local Execution**:
-    ```bash
-    npm install
-    npm start
-    ```
-
-## 🔐 Security Notice
-Credentials are never stored in the repository. Ensure your local `.env` is properly configured and ignored by git.
+---
+*Reorganized into monorepo structure on April 1, 2026.*

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// A dynamic background with a deep indigo gradient, slowly breathing 
-/// radial glow spots, a glowing background logo, and interactive mouse-following glow.
+/// Premium background with subtle gradient mesh and floating orbs.
+/// In light mode: soft cool-toned gradient with visible decorative elements.
+/// In dark mode: deep space gradient with glowing orbs.
 class StardustBackground extends StatefulWidget {
   final Widget child;
   const StardustBackground({super.key, required this.child});
@@ -10,157 +11,160 @@ class StardustBackground extends StatefulWidget {
   State<StardustBackground> createState() => _StardustBackgroundState();
 }
 
-class _StardustBackgroundState extends State<StardustBackground> with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _animation;
-  Offset _mousePos = Offset.zero;
+class _StardustBackgroundState extends State<StardustBackground>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _ctrl;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      duration: const Duration(seconds: 10),
+    _ctrl = AnimationController(
+      duration: const Duration(seconds: 8),
       vsync: this,
     )..repeat(reverse: true);
-    
-    _animation = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeInOutSine,
-    );
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _ctrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    
-    final List<Color> bgGradient = isDark 
-      ? [
-          const Color(0xFF0A0A1A),
-          const Color(0xFF110E2E),
-          const Color(0xFF1A1040),
-          const Color(0xFF110E2E),
-          const Color(0xFF0A0A1A),
-        ]
-      : [
-          const Color(0xFFFFFFFF),
-          const Color(0xFFF8F9FA),
-        ];
+    final size = MediaQuery.of(context).size;
 
-    final Color primaryGlow = Theme.of(context).colorScheme.primary;
-    final Color secondaryGlow = Theme.of(context).colorScheme.secondary;
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, _) {
+        return Stack(
+          children: [
+            // ─── Base gradient ───
+            Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: isDark
+                      ? [
+                          const Color(0xFF0B1120),
+                          const Color(0xFF0D1529),
+                          const Color(0xFF111E36),
+                          const Color(0xFF0D1529),
+                          const Color(0xFF0B1120),
+                        ]
+                      : [
+                          const Color(0xFFFAFCFF),
+                          const Color(0xFFF0F4FF),
+                          const Color(0xFFE8EFFF),
+                          const Color(0xFFF0F4FF),
+                          const Color(0xFFFAFCFF),
+                        ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+              ),
+            ),
 
-    return MouseRegion(
-      onHover: (e) => setState(() => _mousePos = e.localPosition),
-      child: AnimatedBuilder(
-        animation: _animation,
-        builder: (context, child) {
-          return Stack(
-            children: [
-              // ─── Base gradient ───
-              Container(
+            // ─── Decorative orb: top-right ───
+            Positioned(
+              top: -60 + (30 * _ctrl.value),
+              right: -80 + (20 * _ctrl.value),
+              child: Container(
+                width: size.width * 0.6,
+                height: size.width * 0.6,
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: bgGradient,
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      const Color(0xFF2563EB)
+                          .withValues(alpha: isDark ? 0.15 : 0.06),
+                      const Color(0xFF2563EB)
+                          .withValues(alpha: isDark ? 0.05 : 0.02),
+                      Colors.transparent,
+                    ],
+                    stops: const [0.0, 0.5, 1.0],
                   ),
                 ),
               ),
+            ),
 
-              // ─── Interactive Mouse Glow ───
-              Positioned(
-                left: _mousePos.dx - 200,
-                top: _mousePos.dy - 200,
-                child: Container(
-                  width: 400,
-                  height: 400,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        primaryGlow.withValues(alpha: isDark ? 0.05 : 0.08),
-                        Colors.transparent,
-                      ],
-                    ),
+            // ─── Decorative orb: bottom-left ───
+            Positioned(
+              bottom: -100 + (25 * _ctrl.value),
+              left: -60 + (15 * _ctrl.value),
+              child: Container(
+                width: size.width * 0.5,
+                height: size.width * 0.5,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      const Color(0xFF3B82F6)
+                          .withValues(alpha: isDark ? 0.12 : 0.05),
+                      const Color(0xFF3B82F6)
+                          .withValues(alpha: isDark ? 0.04 : 0.015),
+                      Colors.transparent,
+                    ],
+                    stops: const [0.0, 0.5, 1.0],
                   ),
                 ),
               ),
+            ),
 
-              // ─── Glowing spot: top-right ───
-              Positioned(
-                top: -80 + (20 * _animation.value),
-                right: -60 + (20 * _animation.value),
-                child: Container(
-                  width: 320 + (40 * _animation.value),
-                  height: 320 + (40 * _animation.value),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        primaryGlow.withValues(alpha: isDark ? (0.12 + (0.04 * _animation.value)) : 0.0),
-                        primaryGlow.withValues(alpha: isDark ? 0.04 : 0.0),
-                        Colors.transparent,
-                      ],
-                      stops: const [0.0, 0.5, 1.0],
-                    ),
+            // ─── Decorative orb: center accent ───
+            Positioned(
+              top: size.height * 0.35,
+              right: size.width * 0.15,
+              child: Container(
+                width: 200 + (30 * _ctrl.value),
+                height: 200 + (30 * _ctrl.value),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      const Color(0xFF06B6D4)
+                          .withValues(alpha: isDark ? 0.08 : 0.03),
+                      Colors.transparent,
+                    ],
                   ),
                 ),
               ),
+            ),
 
-              // ─── Glowing spot: center-left ───
-              Positioned(
-                top: MediaQuery.of(context).size.height * 0.4 - (30 * _animation.value),
-                left: -100 + (20 * _animation.value),
-                child: Container(
-                  width: 360 + (30 * _animation.value),
-                  height: 360 + (30 * _animation.value),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        secondaryGlow.withValues(alpha: isDark ? (0.10 + (0.03 * _animation.value)) : 0.0),
-                        secondaryGlow.withValues(alpha: isDark ? 0.03 : 0.0),
-                        Colors.transparent,
-                      ],
-                      stops: const [0.0, 0.5, 1.0],
-                    ),
-                  ),
+            // ─── Subtle grid pattern for light mode ───
+            if (!isDark)
+              Positioned.fill(
+                child: Opacity(
+                  opacity: 0.03,
+                  child: CustomPaint(painter: _DotPatternPainter()),
                 ),
               ),
 
-              // ─── Glowing spot: bottom-right ───
-              Positioned(
-                bottom: -60 + (15 * _animation.value),
-                right: -40 + (15 * _animation.value),
-                child: Container(
-                  width: 280 + (20 * _animation.value),
-                  height: 280 + (20 * _animation.value),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        const Color(0xFF9C27B0).withValues(alpha: isDark ? (0.08 + (0.02 * _animation.value)) : 0.0),
-                        const Color(0xFF9C27B0).withValues(alpha: isDark ? 0.02 : 0.0),
-                        Colors.transparent,
-                      ],
-                      stops: const [0.0, 0.5, 1.0],
-                    ),
-                  ),
-                ),
-              ),
-
-              // ─── Child content ───
-              widget.child,
-            ],
-          );
-        },
-      ),
+            // ─── Child content ───
+            widget.child,
+          ],
+        );
+      },
     );
   }
+}
+
+/// Subtle dot grid pattern for visual texture
+class _DotPatternPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFF2563EB)
+      ..style = PaintingStyle.fill;
+
+    const spacing = 32.0;
+    for (double x = 0; x < size.width; x += spacing) {
+      for (double y = 0; y < size.height; y += spacing) {
+        canvas.drawCircle(Offset(x, y), 0.8, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

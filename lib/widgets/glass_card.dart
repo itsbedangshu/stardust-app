@@ -18,7 +18,7 @@ class GlassCard extends StatefulWidget {
     this.height,
     this.padding,
     this.margin,
-    this.borderRadius = 20,
+    this.borderRadius = 16,
     this.onTap,
   });
 
@@ -33,65 +33,67 @@ class _GlassCardState extends State<GlassCard> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final colorScheme = Theme.of(context).colorScheme;
-    
-    final Color bgColor = isDark 
-        ? Colors.white.withValues(alpha: _isHovered ? 0.07 : 0.04)
-        : Colors.white.withValues(alpha: _isHovered ? 1.0 : 0.98);
-    
+
+    // Light mode: elevated white card with strong shadow
+    // Dark mode: frosted glass
+    final Color bgColor = isDark
+        ? Colors.white.withValues(alpha: _isHovered ? 0.08 : 0.05)
+        : Colors.white.withValues(alpha: _isHovered ? 1.0 : 0.92);
+
     final Color borderColor = isDark
         ? colorScheme.primary.withValues(alpha: _isHovered ? 0.4 : 0.15)
-        : colorScheme.primary.withValues(alpha: _isHovered ? 0.3 : 0.4); 
+        : (_isHovered
+            ? colorScheme.primary.withValues(alpha: 0.3)
+            : const Color(0xFFE2E5F1));
 
-    Widget card = AnimatedScale(
-      scale: _isHovered ? 1.02 : 1.0,
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeOutBack,
+    Widget card = AnimatedContainer(
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOutCubic,
+      transform: Matrix4.identity()
+        ..translate(0.0, _isHovered ? -3.0 : 0.0),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 400),
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
         width: widget.width,
         height: widget.height,
         decoration: BoxDecoration(
+          color: bgColor,
           borderRadius: BorderRadius.circular(widget.borderRadius),
+          border: Border.all(
+            color: borderColor,
+            width: 1.0,
+          ),
           boxShadow: [
+            // Primary shadow — gives the card depth
             BoxShadow(
-              color: isDark 
-                  ? colorScheme.primary.withValues(alpha: _isHovered ? 0.15 : 0.05)
-                  : Colors.black.withValues(alpha: _isHovered ? 0.08 : 0.04),
-              blurRadius: _isHovered ? 40 : 20,
-              spreadRadius: _isHovered ? 2 : 0,
-              offset: Offset(0, _isHovered ? 12 : 6),
+              color: isDark
+                  ? colorScheme.primary
+                      .withValues(alpha: _isHovered ? 0.15 : 0.05)
+                  : const Color(0xFF635BFF)
+                      .withValues(alpha: _isHovered ? 0.08 : 0.0),
+              blurRadius: _isHovered ? 32 : 0,
+              spreadRadius: 0,
+              offset: const Offset(0, 8),
             ),
-            if (isDark && _isHovered)
+            // Ambient shadow — always present in light mode
+            if (!isDark)
               BoxShadow(
-                color: colorScheme.primary.withValues(alpha: 0.1),
-                blurRadius: 10,
+                color: const Color(0xFF1A1F36)
+                    .withValues(alpha: _isHovered ? 0.10 : 0.06),
+                blurRadius: _isHovered ? 24 : 12,
                 spreadRadius: -2,
+                offset: Offset(0, _isHovered ? 10 : 4),
               ),
           ],
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(widget.borderRadius),
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: isDark ? 20 : 10, sigmaY: isDark ? 20 : 10),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 400),
-              padding: widget.padding ?? const EdgeInsets.all(AppSpacing.medium),
-              decoration: BoxDecoration(
-                color: bgColor,
-                borderRadius: BorderRadius.circular(widget.borderRadius),
-                border: Border.all(
-                  color: borderColor,
-                  width: _isHovered ? 1.5 : 1.0,
-                ),
-                gradient: !isDark ? null : LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white.withValues(alpha: 0.05),
-                    Colors.white.withValues(alpha: 0.01),
-                  ],
-                ),
-              ),
+            filter: ImageFilter.blur(
+                sigmaX: isDark ? 20 : 0, sigmaY: isDark ? 20 : 0),
+            child: Padding(
+              padding:
+                  widget.padding ?? const EdgeInsets.all(AppSpacing.medium),
               child: widget.child,
             ),
           ),
@@ -106,7 +108,8 @@ class _GlassCardState extends State<GlassCard> {
     return MouseRegion(
       onEnter: (_) => setState(() => _isHovered = true),
       onExit: (_) => setState(() => _isHovered = false),
-      cursor: widget.onTap != null ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      cursor:
+          widget.onTap != null ? SystemMouseCursors.click : SystemMouseCursors.basic,
       child: GestureDetector(
         onTap: widget.onTap,
         child: card,

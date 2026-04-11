@@ -1,26 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../widgets/stardust_background.dart';
 import '../../widgets/glass_card.dart';
-import '../../widgets/gradient_button.dart';
-import '../../widgets/success_animation.dart';
-import '../../widgets/login_prompt.dart';
-import 'package:animate_do/animate_do.dart';
+import '../../widgets/animated_list_wrapper.dart';
 import '../../widgets/drop_zone_wrapper.dart';
-import '../../widgets/add_doc_sheet.dart';
-import 'package:image_picker/image_picker.dart';
-import '../../widgets/document_viewer.dart';
-import '../../theme.dart';
-
-import 'package:flutter/material.dart';
-import '../../widgets/stardust_background.dart';
-import '../../widgets/glass_card.dart';
-import '../../widgets/gradient_button.dart';
-import '../../widgets/success_animation.dart';
 import '../../widgets/login_prompt.dart';
-import 'package:animate_do/animate_do.dart';
-import '../../widgets/drop_zone_wrapper.dart';
+import '../../widgets/success_animation.dart';
 import '../../widgets/add_doc_sheet.dart';
-import 'package:image_picker/image_picker.dart';
+import '../../widgets/gradient_button.dart';
 import '../../widgets/document_viewer.dart';
 import '../../theme.dart';
 import '../../services/insurance_service.dart';
@@ -157,65 +144,61 @@ class _InsuranceScreenState extends State<InsuranceScreen> {
                               ? _emptyState(context)
                               : RefreshIndicator(
                                   onRefresh: _fetchPolicies,
-                                  child: ListView.builder(
+                                  child: AnimatedListWrapper(
                                     padding: const EdgeInsets.all(AppSpacing.edge),
-                                    itemCount: _policies.length,
-                                    itemBuilder: (context, index) {
-                                      final policy = _policies[index];
+                                    children: _policies.map((policy) {
                                       final type = policy['type'] ?? 'General';
                                       
-                                      return FadeInUp(
-                                        duration: const Duration(milliseconds: 400),
-                                        delay: Duration(milliseconds: index * 100),
-                                        child: Padding(
-                                          padding: const EdgeInsets.only(bottom: AppSpacing.medium),
-                                          child: GlassCard(
-                                            onTap: (policy['metadata']?['file_key'] != null || policy['metadata']?['file_url'] != null) ? () {
-                                              DocumentViewer.show(
-                                                context,
-                                                title: policy['provider'] ?? 'Policy',
-                                                fileKey: policy['metadata']?['file_key'],
-                                                filePath: policy['metadata']?['file_url'],
-                                              );
-                                            } : null,
-                                            padding: const EdgeInsets.all(AppSpacing.medium),
-                                            child: Row(
-                                              children: [
-                                                Container(
-                                                  padding: const EdgeInsets.all(AppSpacing.medium - 4),
-                                                  decoration: BoxDecoration(
-                                                    color: theme.colorScheme.primary.withValues(alpha: 0.1),
-                                                    shape: BoxShape.circle,
-                                                  ),
-                                                  child: Icon(
-                                                    type == 'Health'
-                                                        ? Icons.health_and_safety_rounded
-                                                        : Icons.directions_car_rounded,
-                                                    color: theme.colorScheme.primary,
-                                                    size: 24,
-                                                  ),
+                                      return Padding(
+                                        padding: const EdgeInsets.only(bottom: 12),
+                                        child: GlassCard(
+                                          onTap: (policy['metadata']?['file_key'] != null || policy['metadata']?['file_url'] != null) ? () {
+                                            DocumentViewer.show(
+                                              context,
+                                              title: policy['provider'] ?? 'Policy',
+                                              fileKey: policy['metadata']?['file_key'],
+                                              filePath: policy['metadata']?['file_url'],
+                                            );
+                                          } : null,
+                                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                                          child: Row(
+                                            children: [
+                                              Container(
+                                                width: 40,
+                                                height: 40,
+                                                decoration: BoxDecoration(
+                                                  color: theme.colorScheme.primary.withValues(alpha: 0.08),
+                                                  borderRadius: BorderRadius.circular(8),
                                                 ),
-                                                const SizedBox(width: AppSpacing.medium),
-                                                Expanded(
-                                                  child: Column(
-                                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                                    children: [
-                                                      Text(policy['provider'] ?? 'Unknown',
-                                                          style: theme.textTheme.titleLarge),
-                                                      Text(type,
-                                                          style: theme.textTheme.bodySmall),
-                                                    ],
-                                                  ),
+                                                child: Icon(
+                                                  type == 'Health'
+                                                      ? Icons.health_and_safety_rounded
+                                                      : Icons.directions_car_rounded,
+                                                  color: theme.colorScheme.primary,
+                                                  size: 20,
                                                 ),
-                                                Text(policy['policy_number'] ?? '',
-                                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                                        color: theme.colorScheme.onSurface)),
-                                              ],
-                                            ),
+                                              ),
+                                              const SizedBox(width: 16),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(policy['provider'] ?? 'Unknown',
+                                                        style: theme.textTheme.titleLarge?.copyWith(fontSize: 16)),
+                                                    Text(type,
+                                                        style: theme.textTheme.bodySmall?.copyWith(color: const Color(0xFF697386))),
+                                                  ],
+                                                ),
+                                              ),
+                                              Text(policy['policy_number'] ?? '',
+                                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                                      fontWeight: FontWeight.w600,
+                                                      color: theme.colorScheme.onSurface)),
+                                            ],
                                           ),
                                         ),
                                       );
-                                    },
+                                    }).toList(),
                                   ),
                                 ),
                 ),

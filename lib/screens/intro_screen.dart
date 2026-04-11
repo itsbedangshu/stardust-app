@@ -3,6 +3,7 @@ import '../widgets/stardust_background.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/gradient_button.dart';
 import '../theme.dart';
+import 'package:animate_do/animate_do.dart';
 
 class IntroScreen extends StatefulWidget {
   const IntroScreen({super.key});
@@ -11,46 +12,25 @@ class IntroScreen extends StatefulWidget {
   State<IntroScreen> createState() => _IntroScreenState();
 }
 
-class _IntroScreenState extends State<IntroScreen>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 1400))
-      ..forward();
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  Animation<double> _fade(double start, double end) =>
-      Tween<double>(begin: 0, end: 1).animate(CurvedAnimation(
-          parent: _ctrl,
-          curve: Interval(start, end, curve: Curves.easeOut)));
-
+class _IntroScreenState extends State<IntroScreen> {
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final features = [
       {
-        'icon': Icons.timer_outlined,
+        'icon': Icons.security_rounded,
+        'title': 'Digital Legacy',
+        'desc': 'Secure your assets and documents in a personal digital vault.'
+      },
+      {
+        'icon': Icons.timer_rounded,
         'title': 'Inactivity Trigger',
-        'desc': 'Automatically execute your digital will when inactivity is detected'
+        'desc': 'Smart monitoring ensures your legacy passes on your terms.'
       },
       {
-        'icon': Icons.notifications_active_outlined,
-        'title': 'Smart Alerts',
-        'desc': 'Intelligent notifications keep your nominees informed'
-      },
-      {
-        'icon': Icons.people_outline,
+        'icon': Icons.people_rounded,
         'title': 'Trusted Nominees',
-        'desc': 'Designate trusted individuals to manage your digital legacy'
+        'desc': 'Designate loved ones to manage your assets when the time comes.'
       },
     ];
 
@@ -59,111 +39,97 @@ class _IntroScreenState extends State<IntroScreen>
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 480),
                 child: Column(
                   children: [
-                    FadeTransition(
-                      opacity: _fade(0, 0.3),
-                      child: Column(children: [
-                        // Logo instead of icon
-                        Container(
-                          width: 56,
-                          height: 56,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              colors: [
-                                AppTheme.lavenderAccent.withValues(alpha: 0.25),
-                                AppTheme.lavenderAccent.withValues(alpha: 0.10),
-                              ],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
+                    FadeInDown(
+                      duration: const Duration(milliseconds: 800),
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 64,
+                            height: 64,
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.primary.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(16),
                             ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppTheme.lavenderAccent
-                                    .withValues(alpha: 0.15),
-                                blurRadius: 30,
-                                spreadRadius: 8,
-                              ),
-                            ],
+                            child: Icon(
+                              Icons.shield_rounded,
+                              size: 32,
+                              color: theme.colorScheme.primary,
+                            ),
                           ),
-                          child: const Icon(
-                            Icons.shield_rounded,
-                            size: 28,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        Text('Secure Your\nDigital Legacy',
+                          const SizedBox(height: 24),
+                          Text(
+                            'Your Digital Will,\nSimplified.',
                             textAlign: TextAlign.center,
-                            style: TextStyle(
-                                fontSize: 32,
-                                fontWeight: FontWeight.w300,
-                                color: Theme.of(context).colorScheme.onSurface,
-                                height: 1.2,
-                                letterSpacing: 1)),
-                        const SizedBox(height: 10),
-                        Text('Your assets, your rules, forever protected',
-                            style: TextStyle(
-                                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5),
-                                fontSize: 14,
-                                letterSpacing: 0.5)),
-                      ]),
+                            style: theme.textTheme.headlineLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 32,
+                              height: 1.1,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'The secure way to manage and pass on your digital assets and documents.',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: const Color(0xFF697386),
+                              fontSize: 16,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 40),
+                    const SizedBox(height: 48),
                     ...List.generate(features.length, (i) {
                       final f = features[i];
-                      final start = 0.2 + i * 0.15;
-                      return FadeTransition(
-                        opacity: _fade(start, (start + 0.3).clamp(0, 1)),
+                      return FadeInUp(
+                        duration: const Duration(milliseconds: 600),
+                        delay: Duration(milliseconds: 200 + (i * 100)),
                         child: Padding(
                           padding: const EdgeInsets.only(bottom: 16),
                           child: GlassCard(
-                            child: Row(children: [
-                              Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.lavenderAccent
-                                      .withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(12),
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: theme.colorScheme.primary.withValues(alpha: 0.08),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Icon(f['icon'] as IconData,
+                                      color: theme.colorScheme.primary, size: 24),
                                 ),
-                                child: Icon(f['icon'] as IconData,
-                                    color: AppTheme.lavenderAccent, size: 28),
-                              ),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(f['title'] as String,
-                                        style: TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w600,
-                                            color: Theme.of(context).colorScheme.onSurface)),
-                                    const SizedBox(height: 4),
-                                    Text(f['desc'] as String,
-                                        style: TextStyle(
-                                            fontSize: 12,
-                                            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5))),
-                                  ],
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(f['title'] as String,
+                                          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                                      const SizedBox(height: 4),
+                                      Text(f['desc'] as String,
+                                          style: theme.textTheme.bodySmall?.copyWith(color: const Color(0xFF697386))),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ]),
+                              ],
+                            ),
                           ),
                         ),
                       );
                     }),
-                    const SizedBox(height: 24),
-                    FadeTransition(
-                      opacity: _fade(0.7, 1),
+                    const SizedBox(height: 32),
+                    FadeInUp(
+                      duration: const Duration(milliseconds: 600),
+                      delay: const Duration(milliseconds: 600),
                       child: GradientButton(
                         text: 'Get Started',
-                        icon: Icons.arrow_forward_rounded,
-                        onPressed: () =>
-                            Navigator.pushReplacementNamed(context, '/auth'),
+                        onPressed: () => Navigator.pushReplacementNamed(context, '/auth'),
                       ),
                     ),
                   ],

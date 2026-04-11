@@ -21,41 +21,55 @@ class GradientButton extends StatefulWidget {
 
 class _GradientButtonState extends State<GradientButton> {
   bool _hovering = false;
+  bool _pressing = false;
 
   @override
   Widget build(BuildContext context) {
     final bool isEnabled = widget.onPressed != null;
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovering = isEnabled),
-      onExit: (_) => setState(() => _hovering = false),
+      onExit: (_) => setState(() { _hovering = false; _pressing = false; }),
       cursor: isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
       child: GestureDetector(
+        onTapDown: (_) => setState(() => _pressing = true),
+        onTapUp: (_) => setState(() => _pressing = false),
+        onTapCancel: () => setState(() => _pressing = false),
         onTap: widget.onPressed,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          transform: Matrix4.identity()
+            ..translate(0.0, _pressing ? 1.0 : (_hovering ? -1.0 : 0.0)),
           width: widget.width ?? double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.medium),
+          height: 52,
+          padding: const EdgeInsets.symmetric(horizontal: 24),
           decoration: BoxDecoration(
             gradient: isEnabled
-                ? AppTheme.buttonGradient
-                : LinearGradient(
+                ? LinearGradient(
                     colors: [
-                      Colors.grey.withValues(alpha: 0.2),
-                      Colors.grey.withValues(alpha: 0.1)
+                      const Color(0xFF2563EB),
+                      const Color(0xFF3B82F6),
                     ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-            borderRadius: BorderRadius.circular(12),
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                  )
+                : null,
+            color: isEnabled
+                ? null
+                : (isDark
+                    ? Colors.white.withValues(alpha: 0.08)
+                    : const Color(0xFFF0F1FA)),
+            borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
             boxShadow: isEnabled
                 ? [
                     BoxShadow(
-                      color: AppTheme.lavenderAccent
+                      color: const Color(0xFF2563EB)
                           .withValues(alpha: _hovering ? 0.4 : 0.2),
-                      blurRadius: _hovering ? 24 : 12,
-                      offset: const Offset(0, 4),
+                      blurRadius: _hovering ? 20 : 10,
+                      offset: Offset(0, _hovering ? 6 : 3),
                     ),
                   ]
                 : [],
@@ -68,17 +82,23 @@ class _GradientButtonState extends State<GradientButton> {
                 Icon(widget.icon,
                     color: isEnabled
                         ? Colors.white
-                        : Colors.white.withValues(alpha: 0.3),
-                    size: 20),
-                const SizedBox(width: AppSpacing.small),
+                        : (isDark
+                            ? Colors.white.withValues(alpha: 0.3)
+                            : const Color(0xFF8898AA)),
+                    size: 18),
+                const SizedBox(width: 10),
               ],
               Text(
                 widget.text,
-                style: theme.textTheme.labelLarge?.copyWith(
+                style: TextStyle(
                   color: isEnabled
                       ? Colors.white
-                      : Colors.white.withValues(alpha: 0.3),
-                  fontSize: 16,
+                      : (isDark
+                          ? Colors.white.withValues(alpha: 0.3)
+                          : const Color(0xFF8898AA)),
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.3,
                 ),
               ),
             ],

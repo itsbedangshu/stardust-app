@@ -1,3 +1,4 @@
+import '../config.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -15,7 +16,7 @@ class CardBenefit {
 }
 
 class CardBenefitsService {
-  static const String _baseUrl = 'http://localhost:5005';
+  static const String _baseUrl = AppConfig.baseUrl;
 
   Future<List<CardBenefit>> fetchBenefits(String bank, String variant, String network) async {
     try {

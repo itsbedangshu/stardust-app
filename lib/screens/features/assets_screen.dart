@@ -1,29 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:animate_do/animate_do.dart';
 import '../../widgets/stardust_background.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/success_animation.dart';
 import '../../widgets/add_asset_sheet.dart';
 import '../../widgets/login_prompt.dart';
-import 'package:animate_do/animate_do.dart';
 import '../../widgets/drop_zone_wrapper.dart';
 import '../../widgets/add_doc_sheet.dart';
 import '../../widgets/card_benefits_sheet.dart';
-import 'package:image_picker/image_picker.dart';
 import '../../widgets/document_viewer.dart';
-import '../../theme.dart';
-
-import 'package:flutter/material.dart';
-import '../../widgets/stardust_background.dart';
-import '../../widgets/glass_card.dart';
-import '../../widgets/success_animation.dart';
-import '../../widgets/add_asset_sheet.dart';
-import '../../widgets/login_prompt.dart';
-import 'package:animate_do/animate_do.dart';
-import '../../widgets/drop_zone_wrapper.dart';
-import '../../widgets/add_doc_sheet.dart';
-import '../../widgets/card_benefits_sheet.dart';
-import 'package:image_picker/image_picker.dart';
-import '../../widgets/document_viewer.dart';
+import '../../widgets/animated_list_wrapper.dart';
 import '../../theme.dart';
 import '../../services/asset_service.dart';
 
@@ -195,22 +182,32 @@ class _AssetsScreenState extends State<AssetsScreen> with SingleTickerProviderSt
     );
   }
 
+
+
   Widget _categoryTabs() {
     final theme = Theme.of(context);
     return Container(
-      height: 50,
-      margin: const EdgeInsets.symmetric(vertical: AppSpacing.small),
+      height: 40,
+      margin: const EdgeInsets.symmetric(vertical: 16, horizontal: AppSpacing.edge),
       child: TabBar(
         controller: _tabController,
         isScrollable: true,
-        indicatorColor: theme.colorScheme.primary,
-        indicatorWeight: 3,
+        indicator: BoxDecoration(
+          color: theme.colorScheme.primary.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(8),
+        ),
         dividerColor: Colors.transparent,
-        labelColor: theme.colorScheme.onSurface,
-        unselectedLabelColor: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-        labelStyle: theme.textTheme.titleLarge?.copyWith(fontSize: 16),
-        unselectedLabelStyle: theme.textTheme.titleLarge?.copyWith(fontSize: 16, fontWeight: FontWeight.normal),
-        tabs: _categories.map((cat) => Tab(text: cat)).toList(),
+        labelColor: theme.colorScheme.primary,
+        unselectedLabelColor: const Color(0xFF697386),
+        labelStyle: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+        unselectedLabelStyle: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+        indicatorSize: TabBarIndicatorSize.tab,
+        tabs: _categories.map((cat) => Tab(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(cat),
+          ),
+        )).toList(),
       ),
     );
   }
@@ -231,81 +228,79 @@ class _AssetsScreenState extends State<AssetsScreen> with SingleTickerProviderSt
 
     return RefreshIndicator(
       onRefresh: _fetchAssets,
-      child: ListView.builder(
+      child: AnimatedListWrapper(
         padding: const EdgeInsets.all(AppSpacing.edge),
-        itemCount: filtered.length,
-        itemBuilder: (context, index) {
-          final asset = filtered[index];
+        children: filtered.map((asset) {
           final metadata = asset['metadata'] ?? {};
           final type = metadata['type'] ?? 'Unknown';
           final value = metadata['value'] ?? '';
           final isCard = category == 'Cards' || type == 'Card';
           
-          return FadeInUp(
-            duration: const Duration(milliseconds: 400),
-            delay: Duration(milliseconds: index * 100),
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.medium),
-              child: GlassCard(
-                onTap: isCard ? () {
-                  showModalBottomSheet(
-                    context: context,
-                    isScrollControlled: true,
-                    backgroundColor: Colors.transparent,
-                    builder: (context) => CardBenefitsSheet(
-                      cardName: asset['title'] ?? 'Unknown Card',
-                      cardVariant: value,
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: GlassCard(
+              onTap: isCard ? () {
+                showModalBottomSheet(
+                  context: context,
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                  builder: (context) => CardBenefitsSheet(
+                    cardName: asset['title'] ?? 'Unknown Card',
+                    cardVariant: value,
+                  ),
+                );
+              } : (metadata['file_key'] != null || metadata['file_url'] != null ? () {
+                DocumentViewer.show(
+                  context,
+                  title: asset['title'] ?? 'Document',
+                  fileKey: metadata['file_key'],
+                  filePath: metadata['file_url'],
+                );
+              } : null),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(8),
                     ),
-                  );
-                } : (metadata['file_key'] != null || metadata['file_url'] != null ? () {
-                  DocumentViewer.show(
-                    context,
-                    title: asset['title'] ?? 'Document',
-                    fileKey: metadata['file_key'],
-                    filePath: metadata['file_url'],
-                  );
-                } : null),
-                padding: const EdgeInsets.all(AppSpacing.medium),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(AppSpacing.medium - 4),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primary.withValues(alpha: 0.1),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        isCard 
-                            ? Icons.credit_card_rounded
-                            : (type == 'Digital' ? Icons.currency_bitcoin_rounded : Icons.inventory_2_rounded),
-                        color: theme.colorScheme.primary,
-                        size: 24,
-                      ),
+                    child: Icon(
+                      isCard 
+                          ? Icons.credit_card_rounded
+                          : (type == 'Digital' ? Icons.currency_bitcoin_rounded : Icons.inventory_2_rounded),
+                      color: theme.colorScheme.primary,
+                      size: 20,
                     ),
-                    const SizedBox(width: AppSpacing.medium),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(asset['title'] ?? 'Unnamed Asset',
-                              style: theme.textTheme.titleLarge),
-                          const SizedBox(height: 2),
-                          Text(isCard ? 'Tap to view benefits' : type,
-                              style: isCard 
-                                  ? theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.primary, fontWeight: FontWeight.bold)
-                                  : theme.textTheme.bodySmall),
-                        ],
-                      ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(asset['title'] ?? 'Unnamed Asset',
+                            style: theme.textTheme.titleLarge?.copyWith(fontSize: 16)),
+                        const SizedBox(height: 2),
+                        Text(isCard ? 'Tap to view benefits' : type,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: isCard ? theme.colorScheme.primary : const Color(0xFF697386),
+                              fontWeight: isCard ? FontWeight.w600 : FontWeight.w500,
+                            )),
+                      ],
                     ),
-                    Text(value,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                            color: theme.colorScheme.primary)),
-                  ],
-                ),
+                  ),
+                  Text(value,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                          fontSize: 15,
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.w700)),
+                ],
               ),
             ),
           );
-        },
+        }).toList(),
       ),
     );
   }
@@ -351,5 +346,4 @@ class _AssetsScreenState extends State<AssetsScreen> with SingleTickerProviderSt
       ),
     );
   }
-}
 }

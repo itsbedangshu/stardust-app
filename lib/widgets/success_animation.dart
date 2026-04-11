@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../theme.dart';
 
 class SuccessAnimationOverlay extends StatefulWidget {
   final VoidCallback onFinished;
@@ -40,25 +39,23 @@ class _SuccessAnimationOverlayState extends State<SuccessAnimationOverlay>
     );
 
     _scaleAnimation = TweenSequence<double>([
-      TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.2), weight: 40),
-      TweenSequenceItem(tween: Tween(begin: 1.2, end: 1.0), weight: 60),
-    ]).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
+      TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.1), weight: 40),
+      TweenSequenceItem(tween: Tween(begin: 1.1, end: 1.0), weight: 60),
+    ]).animate(CurvedAnimation(parent: _controller, curve: Curves.elasticOut));
 
     _fadeAnimation = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.6, 1.0, curve: Curves.easeIn),
+      curve: const Interval(0.7, 1.0, curve: Curves.easeIn),
     );
 
     _controller.forward();
 
-    // Trigger lock animation after 500ms
-    Future.delayed(const Duration(milliseconds: 600), () {
+    Future.delayed(const Duration(milliseconds: 500), () {
       if (mounted) {
         setState(() => _isLocked = true);
       }
     });
 
-    // Auto-dismiss after 2.5 seconds
     Future.delayed(const Duration(milliseconds: 2500), () {
       if (mounted) {
         widget.onFinished();
@@ -74,8 +71,9 @@ class _SuccessAnimationOverlayState extends State<SuccessAnimationOverlay>
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Material(
-      color: Colors.black.withValues(alpha: 0.8),
+      color: const Color(0xFF1A1F36).withValues(alpha: 0.9),
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -86,25 +84,18 @@ class _SuccessAnimationOverlayState extends State<SuccessAnimationOverlay>
                 padding: const EdgeInsets.all(32),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: AppTheme.lavenderAccent.withValues(alpha: 0.1),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppTheme.lavenderAccent.withValues(alpha: 0.3),
-                      blurRadius: 30,
-                      spreadRadius: 5,
-                    ),
-                  ],
+                  color: Colors.white.withValues(alpha: 0.1),
                 ),
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 400),
+                  duration: const Duration(milliseconds: 500),
                   transitionBuilder: (child, animation) {
                     return ScaleTransition(scale: animation, child: child);
                   },
                   child: Icon(
                     _isLocked ? Icons.lock_rounded : Icons.lock_open_rounded,
                     key: ValueKey(_isLocked),
-                    size: 80,
-                    color: AppTheme.platinum,
+                    size: 72,
+                    color: Colors.white,
                   ),
                 ),
               ),
@@ -113,12 +104,13 @@ class _SuccessAnimationOverlayState extends State<SuccessAnimationOverlay>
             FadeTransition(
               opacity: _fadeAnimation,
               child: const Text(
-                'Your data is protected',
+                'Identity Verified & Secured',
+                textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w400,
-                  color: AppTheme.platinum,
-                  letterSpacing: 1.2,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                  letterSpacing: 0.5,
                 ),
               ),
             ),

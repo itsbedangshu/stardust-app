@@ -5,7 +5,9 @@ import 'screens/intro_screen.dart';
 import 'screens/auth_screens.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/features/security_log_screen.dart';
+import 'screens/onboarding_agreements_screen.dart';
 
+import 'screens/stardust_guide_screen.dart';
 import 'utils/page_transitions.dart';
 
 void main() {
@@ -47,7 +49,7 @@ class StardustApp extends StatelessWidget {
                   destinationSnippet: args?['destinationSnippet'],
                 );
               },
-               '/dashboard': (_) {
+              '/dashboard': (_) {
                 final args = settings.arguments as Map<String, dynamic>?;
                 return DashboardScreen(
                   isGuest: args?['isGuest'] ?? true,
@@ -55,6 +57,8 @@ class StardustApp extends StatelessWidget {
                 );
               },
               '/security-log': (_) => const SecurityLogScreen(),
+              '/onboarding': (_) => const OnboardingAgreementsScreen(),
+              '/guide': (_) => const StardustGuideScreen(),
             };
 
             final builder = routes[settings.name];

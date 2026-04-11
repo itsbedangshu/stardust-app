@@ -1,9 +1,10 @@
 import 'dart:convert';
+import '../config.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class ApiClient {
-  final String baseUrl = 'http://localhost:5002/api';
+  final String baseUrl = AppConfig.baseUrl;
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
   // Singleton pattern
@@ -79,6 +80,10 @@ class ApiClient {
 
   Future<void> logout() async {
     await _storage.delete(key: 'jwt_token');
+  }
+
+  Future<String?> getToken() async {
+    return await _storage.read(key: 'jwt_token');
   }
 
   Future<bool> isAuthenticated() async {

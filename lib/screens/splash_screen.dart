@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:animate_do/animate_do.dart';
 import '../widgets/stardust_background.dart';
-import '../theme.dart';
+import '../services/api_client.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -11,29 +12,31 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
-  late AnimationController _ctrl;
-  late Animation<double> _fade;
-  late Animation<double> _scale;
+  late AnimationController _pulseCtrl;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 1500));
-    _fade = Tween<double>(begin: 0, end: 1)
-        .animate(CurvedAnimation(parent: _ctrl, curve: const Interval(0.0, 0.7, curve: Curves.easeInOut)));
-    _scale = Tween<double>(begin: 0.8, end: 1.0)
-        .animate(CurvedAnimation(parent: _ctrl, curve: Curves.elasticOut));
-    _ctrl.forward();
+    _pulseCtrl = AnimationController(
+      duration: const Duration(milliseconds: 1500),
+      vsync: this,
+    )..repeat(reverse: true);
 
-    Future.delayed(const Duration(seconds: 3), () {
-      if (mounted) Navigator.pushReplacementNamed(context, '/intro');
+    Future.delayed(const Duration(seconds: 3), () async {
+      if (!mounted) return;
+      
+      final bool authenticated = await ApiClient().isAuthenticated();
+      if (authenticated) {
+        Navigator.pushReplacementNamed(context, '/dashboard', arguments: {'isGuest': false, 'isLogin': true});
+      } else {
+        Navigator.pushReplacementNamed(context, '/intro');
+      }
     });
   }
 
   @override
   void dispose() {
-    _ctrl.dispose();
+    _pulseCtrl.dispose();
     super.dispose();
   }
 
@@ -42,65 +45,101 @@ class _SplashScreenState extends State<SplashScreen>
     return Scaffold(
       body: StardustBackground(
         child: Center(
-          child: FadeTransition(
-            opacity: _fade,
-            child: ScaleTransition(
-              scale: _scale,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Shield icon with elegant pulse
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0.0, end: 1.0),
-                    duration: const Duration(seconds: 2),
-                    builder: (context, value, child) {
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // ─── Animated logo with pulse ring ───
+              FadeInDown(
+                duration: const Duration(milliseconds: 1000),
+                child: ZoomIn(
+                  duration: const Duration(milliseconds: 1200),
+                  child: AnimatedBuilder(
+                    animation: _pulseCtrl,
+                    builder: (context, child) {
                       return Container(
                         width: 140,
                         height: 140,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            colors: [
-                              AppTheme.lavenderAccent.withValues(alpha: 0.25),
-                              AppTheme.softPurple.withValues(alpha: 0.10),
-                            ],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
                           boxShadow: [
                             BoxShadow(
-                              color: AppTheme.lavenderAccent.withValues(alpha: 0.2 + (0.1 * value)),
-                              blurRadius: 60 + (20 * value),
-                              spreadRadius: 20 + (10 * value),
+                              color: const Color(0xFF635BFF)
+                                  .withValues(alpha: 0.15 + (_pulseCtrl.value * 0.15)),
+                              blurRadius: 40 + (_pulseCtrl.value * 20),
+                              spreadRadius: _pulseCtrl.value * 8,
                             ),
                           ],
                         ),
-                        child: child,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF635BFF), Color(0xFF7C3AED)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(32),
+                          ),
+                          child: const Icon(
+                            Icons.shield_rounded,
+                            size: 64,
+                            color: Colors.white,
+                          ),
+                        ),
                       );
                     },
-                    child: const Icon(
-                      Icons.shield_rounded,
-                      size: 64,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 48),
+              // ─── App name ───
+              FadeInUp(
+                duration: const Duration(milliseconds: 1000),
+                delay: const Duration(milliseconds: 400),
+                child: ShaderMask(
+                  shaderCallback: (bounds) => const LinearGradient(
+                    colors: [Color(0xFF635BFF), Color(0xFF7C3AED)],
+                  ).createShader(bounds),
+                  child: const Text(
+                    'Stardust Vault',
+                    style: TextStyle(
+                      fontSize: 38,
+                      fontWeight: FontWeight.w800,
                       color: Colors.white,
+                      letterSpacing: -0.5,
                     ),
                   ),
-                  const SizedBox(height: 40),
-                  Text('Stardust Vault',
-                      style: TextStyle(
-                          fontSize: 40,
-                          fontWeight: FontWeight.bold,
-                          color: Theme.of(context).colorScheme.onSurface,
-                          letterSpacing: 6)),
-                  const SizedBox(height: 12),
-                  Text('SECURE YOUR DIGITAL LEGACY',
-                      style: TextStyle(
-                          fontSize: 12,
-                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5),
-                          letterSpacing: 3,
-                          fontWeight: FontWeight.w400)),
-                ],
+                ),
               ),
-            ),
+              const SizedBox(height: 12),
+              // ─── Tagline ───
+              FadeIn(
+                duration: const Duration(milliseconds: 1000),
+                delay: const Duration(milliseconds: 800),
+                child: const Text(
+                  'SECURE YOUR DIGITAL LEGACY',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF8898AA),
+                    letterSpacing: 3.0,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 48),
+              // ─── Loading indicator ───
+              FadeIn(
+                duration: const Duration(milliseconds: 800),
+                delay: const Duration(milliseconds: 1200),
+                child: SizedBox(
+                  width: 32,
+                  height: 32,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: const Color(0xFF635BFF).withValues(alpha: 0.5),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

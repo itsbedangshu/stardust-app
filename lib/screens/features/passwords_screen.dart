@@ -1,19 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../widgets/stardust_background.dart';
 import '../../widgets/glass_card.dart';
+import '../../widgets/animated_list_wrapper.dart';
+import '../../widgets/login_prompt.dart';
 import '../../widgets/success_animation.dart';
 import '../../widgets/add_password_sheet.dart';
-import '../../widgets/login_prompt.dart';
-import 'package:animate_do/animate_do.dart';
-import '../../theme.dart';
-
-import 'package:flutter/material.dart';
-import '../../widgets/stardust_background.dart';
-import '../../widgets/glass_card.dart';
-import '../../widgets/success_animation.dart';
-import '../../widgets/add_password_sheet.dart';
-import '../../widgets/login_prompt.dart';
-import 'package:animate_do/animate_do.dart';
 import '../../theme.dart';
 import '../../services/password_service.dart';
 
@@ -108,54 +99,49 @@ class _PasswordsScreenState extends State<PasswordsScreen> {
                             ? _emptyState()
                             : RefreshIndicator(
                                 onRefresh: _fetchPasswords,
-                                child: ListView.builder(
+                                child: AnimatedListWrapper(
                                   padding: const EdgeInsets.all(AppSpacing.edge),
-                                  itemCount: _passwords.length,
-                                  itemBuilder: (context, index) {
-                                    final p = _passwords[index];
-                                    return FadeInUp(
-                                      duration: const Duration(milliseconds: 400),
-                                      delay: Duration(milliseconds: index * 100),
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(bottom: AppSpacing.medium),
-                                        child: GlassCard(
-                                          padding: const EdgeInsets.all(AppSpacing.medium),
-                                          child: Row(
-                                            children: [
-                                              Container(
-                                                padding: const EdgeInsets.all(AppSpacing.medium - 4),
-                                                decoration: BoxDecoration(
-                                                  color: theme.colorScheme.primary.withValues(alpha: 0.1),
-                                                  shape: BoxShape.circle,
-                                                ),
-                                                child: Icon(
-                                                  Icons.lock_person_rounded,
-                                                  color: theme.colorScheme.primary,
-                                                  size: 24,
-                                                ),
+                                  children: _passwords.map((p) {
+                                    return Padding(
+                                      padding: const EdgeInsets.only(bottom: 12),
+                                      child: GlassCard(
+                                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                                        child: Row(
+                                          children: [
+                                            Container(
+                                              width: 40,
+                                              height: 40,
+                                              decoration: BoxDecoration(
+                                                color: theme.colorScheme.primary.withValues(alpha: 0.08),
+                                                borderRadius: BorderRadius.circular(8),
                                               ),
-                                              const SizedBox(width: AppSpacing.medium),
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(p['service_name'] ?? 'Unknown',
-                                                        style: theme.textTheme.titleLarge),
-                                                    const SizedBox(height: 2),
-                                                    Text(p['username'] ?? 'No Username',
-                                                        style: theme.textTheme.bodySmall),
-                                                  ],
-                                                ),
+                                              child: Icon(
+                                                Icons.lock_person_rounded,
+                                                color: theme.colorScheme.primary,
+                                                size: 20,
                                               ),
-                                              Icon(Icons.visibility_off_outlined,
-                                                  color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-                                                  size: 20),
-                                            ],
-                                          ),
+                                            ),
+                                            const SizedBox(width: 16),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(p['service_name'] ?? 'Unknown',
+                                                      style: theme.textTheme.titleLarge?.copyWith(fontSize: 16)),
+                                                  const SizedBox(height: 2),
+                                                  Text(p['username'] ?? 'No Username',
+                                                      style: theme.textTheme.bodySmall?.copyWith(color: const Color(0xFF697386))),
+                                                ],
+                                              ),
+                                            ),
+                                            Icon(Icons.visibility_off_outlined,
+                                                color: const Color(0xFF697386).withValues(alpha: 0.6),
+                                                size: 18),
+                                          ],
                                         ),
                                       ),
                                     );
-                                  },
+                                  }).toList(),
                                 ),
                               ),
               ),
@@ -211,5 +197,4 @@ class _PasswordsScreenState extends State<PasswordsScreen> {
       ),
     );
   }
-}
 }

@@ -75,6 +75,7 @@ class _AddDocSheetState extends State<AddDocSheet> {
   }
 
   /// Launch the native document scanner (camera → edge detection → auto-crop)
+  Future<void> _scanDocument() async {
     if (!kIsWeb) {
       try {
         final scannerInstance = scanner.getScanner();
@@ -135,81 +136,81 @@ class _AddDocSheetState extends State<AddDocSheet> {
     }
   }
 
-  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return GlassCard(
-      margin: EdgeInsets.fromLTRB(
-          AppSpacing.medium,
-          100,
-          AppSpacing.medium,
-          MediaQuery.viewInsetsOf(context).bottom + AppSpacing.xlarge),
-      padding: const EdgeInsets.all(AppSpacing.large),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(AppSpacing.medium - 4),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12),
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Container(
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          border: Border.all(color: theme.colorScheme.outline),
+        ),
+        padding: const EdgeInsets.all(24),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(Icons.description_rounded, color: theme.colorScheme.primary, size: 22),
                   ),
-                  child: Icon(Icons.description_rounded, color: theme.colorScheme.primary),
-                ),
-                const SizedBox(width: AppSpacing.medium),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Upload ${widget.type} Document',
-                          style: theme.textTheme.headlineSmall),
-                      Text('Securely vault your files to S3',
-                          style: theme.textTheme.bodySmall),
-                    ],
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Upload ${widget.type} Document',
+                            style: theme.textTheme.headlineSmall?.copyWith(fontSize: 20)),
+                        Text('Securely vault your files',
+                            style: theme.textTheme.bodySmall?.copyWith(color: const Color(0xFF697386))),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              if (_isUploading)
+                _uploadingState()
+              else ...[
+                TextField(
+                  controller: _titleController,
+                  onChanged: (_) => setState(() {}),
+                  enabled: !_isUploading,
+                  style: theme.textTheme.bodyMedium,
+                  decoration: InputDecoration(
+                    labelText: 'Document Title',
+                    hintText: 'e.g. ${widget.type} Policy 2025',
+                    prefixIcon: const Icon(Icons.edit_note_rounded, size: 20),
                   ),
                 ),
+                const SizedBox(height: 20),
+                if (_pickedFile != null)
+                  _imagePreview()
+                else
+                  _selectionOptions(),
+                const SizedBox(height: 32),
+                GradientButton(
+                  text: 'Vault to Cloud',
+                  onPressed: (_pickedFile != null && _titleController.text.isNotEmpty && !_isUploading)
+                      ? _handleUpload
+                      : null,
+                ),
+                const SizedBox(height: 16),
               ],
-            ),
-            const SizedBox(height: AppSpacing.large),
-            if (_isUploading)
-              _uploadingState()
-            else ...[
-              TextField(
-                controller: _titleController,
-                onChanged: (_) => setState(() {}),
-                enabled: !_isUploading,
-                decoration: InputDecoration(
-                  labelText: 'Document Title',
-                  hintText: 'e.g. ${widget.type} Policy 2025',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  prefixIcon: const Icon(Icons.edit_note_rounded),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.large),
-              if (_pickedFile != null)
-                _imagePreview()
-              else
-                _selectionOptions(),
-              const SizedBox(height: AppSpacing.xlarge),
-              GradientButton(
-                text: 'Vault to Cloud',
-                onPressed: (_pickedFile != null && _titleController.text.isNotEmpty && !_isUploading)
-                    ? _handleUpload
-                    : null,
-              ),
-              const SizedBox(height: AppSpacing.medium),
-              Center(
-                child: TextButton(
-                  onPressed: _isUploading ? null : () => Navigator.pop(context),
-                  child: Text('Cancel', style: theme.textTheme.bodySmall),
-                ),
-              ),
             ],
-          ],
+          ),
         ),
       ),
     );

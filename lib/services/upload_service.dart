@@ -2,6 +2,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import '../services/auth_service.dart';
+import '../config.dart';
 
 class UploadResult {
   final String key;
@@ -11,7 +12,7 @@ class UploadResult {
 }
 
 class UploadService {
-  static const String _baseUrl = 'http://localhost:5002/api/uploads';
+  static final String _baseUrl = '${AppConfig.baseUrl}/uploads';
   final AuthService _authService = AuthService();
 
   Future<UploadResult> uploadFile(XFile file, {String folder = 'documents'}) async {

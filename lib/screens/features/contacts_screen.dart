@@ -1,29 +1,17 @@
-import 'package:flutter/material.dart';
-import '../../widgets/stardust_background.dart';
-import '../../widgets/glass_card.dart';
-import '../../widgets/success_animation.dart';
-import '../../widgets/add_contact_sheet.dart';
-import '../../widgets/add_doc_sheet.dart';
-import '../../widgets/login_prompt.dart';
-import '../../widgets/drop_zone_wrapper.dart';
-import 'package:animate_do/animate_do.dart';
-import 'package:image_picker/image_picker.dart';
-import '../../widgets/document_viewer.dart';
-import '../../theme.dart';
-
-import 'package:flutter/material.dart';
-import '../../widgets/stardust_background.dart';
-import '../../widgets/glass_card.dart';
-import '../../widgets/success_animation.dart';
-import '../../widgets/add_contact_sheet.dart';
-import '../../widgets/add_doc_sheet.dart';
-import '../../widgets/login_prompt.dart';
-import '../../widgets/drop_zone_wrapper.dart';
-import 'package:animate_do/animate_do.dart';
-import 'package:image_picker/image_picker.dart';
+import '../../widgets/animated_list_wrapper.dart';
 import '../../widgets/document_viewer.dart';
 import '../../theme.dart';
 import '../../services/contact_service.dart';
+import 'package:image_picker/image_picker.dart';
+import '../../widgets/drop_zone_wrapper.dart';
+import '../../widgets/add_doc_sheet.dart';
+import '../../widgets/add_contact_sheet.dart';
+import '../../widgets/login_prompt.dart';
+import 'package:animate_do/animate_do.dart';
+import '../../widgets/success_animation.dart';
+import '../../widgets/glass_card.dart';
+import '../../widgets/stardust_background.dart';
+import 'package:flutter/material.dart';
 
 class ContactsScreen extends StatefulWidget {
   final VoidCallback? onBack;
@@ -81,7 +69,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
       builder: (sheetContext) => AddDocSheet(
         type: 'Identity',
         initialFile: file,
-        onAdd: (title, filePath) async {
+        onAdd: (title, fileKey, fileUrl) async {
           // Placeholder for real upload logic
           setState(() {
             _contacts.add({
@@ -89,7 +77,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
               'relation': 'Identity Doc',
               'phone': 'N/A',
               'status': 'Pending',
-              'filePath': filePath,
+              'filePath': fileKey ?? fileUrl,
             });
           });
           SuccessAnimationOverlay.show(context);
@@ -148,83 +136,78 @@ class _ContactsScreenState extends State<ContactsScreen> {
                               ? _emptyState()
                               : RefreshIndicator(
                                   onRefresh: _fetchContacts,
-                                  child: ListView.builder(
+                                  child: AnimatedListWrapper(
                                     padding: const EdgeInsets.all(AppSpacing.edge),
-                                    itemCount: _contacts.length,
-                                    itemBuilder: (context, index) {
-                                      final c = _contacts[index];
+                                    children: _contacts.map((c) {
                                       final status = c['status'] ?? 'Pending';
+                                      final Color statusColor = status == 'Verified' ? const Color(0xFF24B47E) : const Color(0xFFE39F48);
                                       
-                                      return FadeInUp(
-                                        duration: const Duration(milliseconds: 400),
-                                        delay: Duration(milliseconds: index * 100),
-                                        child: Padding(
-                                          padding: const EdgeInsets.only(bottom: AppSpacing.medium),
-                                          child: GlassCard(
-                                            onTap: c['filePath'] != null ? () {
-                                              DocumentViewer.show(
-                                                context,
-                                                title: c['name'] ?? 'Contact',
-                                                filePath: c['filePath'],
-                                                status: status,
-                                              );
-                                            } : null,
-                                            padding: const EdgeInsets.all(AppSpacing.medium),
-                                            child: Row(
-                                              children: [
-                                                CircleAvatar(
-                                                  radius: 24,
-                                                  backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.1),
-                                                  child: Icon(Icons.person_rounded, color: theme.colorScheme.primary),
+                                      return Padding(
+                                        padding: const EdgeInsets.only(bottom: 12),
+                                        child: GlassCard(
+                                          onTap: c['filePath'] != null ? () {
+                                            DocumentViewer.show(
+                                              context,
+                                              title: c['name'] ?? 'Contact',
+                                              filePath: c['filePath'],
+                                              status: status,
+                                            );
+                                          } : null,
+                                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                                          child: Row(
+                                            children: [
+                                              Container(
+                                                width: 44,
+                                                height: 44,
+                                                decoration: BoxDecoration(
+                                                  color: theme.colorScheme.primary.withValues(alpha: 0.08),
+                                                  shape: BoxShape.circle,
                                                 ),
-                                                const SizedBox(width: AppSpacing.medium),
-                                                Expanded(
-                                                  child: Column(
-                                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                                    children: [
-                                                      Text(c['name'] ?? 'Unknown',
-                                                          style: theme.textTheme.titleLarge),
-                                                      const SizedBox(height: 2),
-                                                      Row(
-                                                        children: [
-                                                          Icon(Icons.phone_outlined,
-                                                              size: 12,
-                                                              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5)),
-                                                          const SizedBox(width: AppSpacing.tiny),
-                                                          Text(c['phone'] ?? 'N/A',
-                                                              style: theme.textTheme.bodySmall),
-                                                        ],
-                                                      ),
-                                                      Text(c['relation'] ?? 'Contact',
-                                                          style: theme.textTheme.bodySmall?.copyWith(
-                                                              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.4))),
-                                                    ],
-                                                  ),
+                                                child: Icon(Icons.person_rounded, color: theme.colorScheme.primary, size: 22),
+                                              ),
+                                              const SizedBox(width: 16),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(c['name'] ?? 'Unknown',
+                                                        style: theme.textTheme.titleLarge?.copyWith(fontSize: 16)),
+                                                    const SizedBox(height: 2),
+                                                    Text(c['relation'] ?? 'Contact',
+                                                        style: theme.textTheme.bodySmall?.copyWith(color: const Color(0xFF697386))),
+                                                  ],
                                                 ),
-                                                Container(
-                                                  padding: const EdgeInsets.symmetric(
-                                                      horizontal: AppSpacing.small, vertical: 4),
-                                                  decoration: BoxDecoration(
-                                                    color: status == 'Verified'
-                                                        ? Colors.green.withValues(alpha: 0.1)
-                                                        : Colors.orange.withValues(alpha: 0.1),
-                                                    borderRadius: BorderRadius.circular(8),
+                                              ),
+                                              Column(
+                                                crossAxisAlignment: CrossAxisAlignment.end,
+                                                children: [
+                                                  Text(c['phone'] ?? 'N/A',
+                                                      style: theme.textTheme.bodySmall?.copyWith(
+                                                        fontWeight: FontWeight.w600,
+                                                        color: theme.colorScheme.onSurface,
+                                                      )),
+                                                  const SizedBox(height: 4),
+                                                  Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                                    decoration: BoxDecoration(
+                                                      color: statusColor.withValues(alpha: 0.1),
+                                                      borderRadius: BorderRadius.circular(4),
+                                                    ),
+                                                    child: Text(
+                                                      status,
+                                                      style: theme.textTheme.labelSmall?.copyWith(
+                                                          color: statusColor,
+                                                          fontSize: 10,
+                                                          fontWeight: FontWeight.w700),
+                                                    ),
                                                   ),
-                                                  child: Text(
-                                                    status,
-                                                    style: theme.textTheme.labelSmall?.copyWith(
-                                                        color: status == 'Verified'
-                                                            ? Colors.greenAccent
-                                                            : Colors.orangeAccent,
-                                                        fontWeight: FontWeight.bold),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
+                                                ],
+                                              ),
+                                            ],
                                           ),
                                         ),
                                       );
-                                    },
+                                    }).toList(),
                                   ),
                                 ),
                 ),
@@ -281,5 +264,4 @@ class _ContactsScreenState extends State<ContactsScreen> {
       ),
     );
   }
-}
 }

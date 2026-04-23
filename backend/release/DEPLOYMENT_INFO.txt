@@ -6,6 +6,11 @@ Service Name: stardust-app
 Directory Structure:
 ├── app.jar                # Backend binary
 ├── .env                   # Backend credentials (DB/JWT/RDS)
-└── global-bundle.pem      # RDS Certificate
+├── global-bundle.pem      # RDS Certificate
+└── sql/                   # Database Migrations
+    ├── sql_migration.sql
+    ├── vault_migration_final.sql
+    ├── inactivity_migration.sql
+    └── production_sync.sql
 
-Built on: Fri Apr 10 22:59:03 IST 2026
+Built on: Fri Apr 24 01:25:00 IST 2026 (Build 13)

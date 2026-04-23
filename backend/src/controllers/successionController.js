@@ -1,4 +1,10 @@
 const db = require('../config/db');
+const crypto = require('crypto');
+
+/** Hash sensitive data (OTPs) before storing in DB */
+const hashData = async (data) => {
+    return crypto.createHash('sha256').update(data).digest('hex');
+};
 
 // ═══════════════════════════════════════════════════════
 // SUCCESSION SYSTEM — Ported from Web Backend
@@ -200,43 +206,75 @@ const submitManualClaim = async (req, res) => {
     }
 };
 
+const { sendWhatsAppOTP } = require('../services/msg91Service');
+
 /**
  * Initiate a claim using the vault's security code
  */
 const initiateClaim = async (req, res) => {
     const { ownerMobile, claimCode } = req.body;
+    const nomineeId = req.user.id; // The logged-in nominee
 
     try {
-        const [ownerRows] = await db.execute('SELECT user_id, security_code FROM users WHERE mobile = ?', [ownerMobile]);
+        const [ownerRows] = await db.execute('SELECT user_id, security_code, full_name FROM users WHERE mobile = ?', [ownerMobile]);
         if (ownerRows.length === 0) {
             return res.status(404).json({ success: false, message: 'Vault owner not found' });
         }
 
-        const ownerId = ownerRows[0].user_id;
+        const owner = ownerRows[0];
         const sanitize = (code) => code?.replace(/[-\s]/g, '').toUpperCase();
 
-        if (sanitize(claimCode) !== sanitize(ownerRows[0].security_code)) {
+        if (sanitize(claimCode) !== sanitize(owner.security_code)) {
             return res.status(403).json({ success: false, message: 'Invalid claim code for this vault' });
         }
 
+        // 1. Find the nominee record for this specific user/mobile
+        // We match by nomineeId (linked_user_id) AND verify they are a nominee for this ownerId
         const [nomineeRows] = await db.execute(
-            'SELECT * FROM nominees WHERE user_id = ?',
-            [ownerId]
+            'SELECT * FROM nominees WHERE user_id = ? AND linked_user_id = ?',
+            [owner.user_id, nomineeId]
         );
 
         if (nomineeRows.length === 0) {
-            return res.status(403).json({ success: false, message: 'Unauthorized claim: No nominees registered for this vault' });
+            return res.status(403).json({ success: false, message: 'Unauthorized claim: You are not a registered nominee for this vault' });
         }
 
-        console.log(`[SUCCESSION] Security ID Verified. Sending recovery pulse for vault (Mobile: ${ownerMobile})`);
+        const nominee = nomineeRows[0];
+        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        const otpHashed = await hashData(otp);
+        const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 mins
+
+        // 2. Create or Update Succession Request
+        const [existing] = await db.execute(
+            'SELECT request_id FROM succession_requests WHERE user_id = ? AND nominee_id = ?',
+            [owner.user_id, nominee.nominee_id]
+        );
+
+        if (existing.length > 0) {
+            await db.execute(
+                'UPDATE succession_requests SET claim_otp = ?, otp_expires_at = ?, status = "PENDING" WHERE request_id = ?',
+                [otpHashed, expiresAt, existing[0].request_id]
+            );
+        } else {
+            const token = `CLAIM-${Date.now()}`;
+            await db.execute(
+                'INSERT INTO succession_requests (user_id, nominee_id, claim_otp, otp_expires_at, token, status) VALUES (?, ?, ?, ?, ?, "PENDING")',
+                [owner.user_id, nominee.nominee_id, otpHashed, expiresAt, token]
+            );
+        }
+
+        // 3. Send OTP to Nominee via WhatsApp
+        await sendWhatsAppOTP(nominee.mobile, otp);
+
+        console.log(`[SUCCESSION] OTP Sent to nominee ${nominee.mobile} for vault ${owner.full_name}`);
 
         res.json({
             success: true,
-            message: 'Recovery pulse sent. Please verify your identity.'
+            message: 'Verification code sent to your registered mobile number.'
         });
     } catch (error) {
         console.error('❌ [SUCCESSION] initiateClaim error:', error);
-        res.status(500).json({ success: false, message: 'Failed to initiate succession protocol' });
+        res.status(500).json({ success: false, message: 'Failed to initiate verification' });
     }
 };
 
@@ -245,22 +283,75 @@ const initiateClaim = async (req, res) => {
  */
 const verifyClaimOTP = async (req, res) => {
     const { ownerMobile, otp } = req.body;
+    const nomineeId = req.user.id;
 
     try {
-        if (otp && otp.length === 6) {
-            const [owner] = await db.execute('SELECT user_id FROM users WHERE mobile = ?', [ownerMobile]);
-            if (owner.length === 0) return res.status(404).json({ message: 'Owner not found' });
+        const [owner] = await db.execute('SELECT user_id FROM users WHERE mobile = ?', [ownerMobile]);
+        if (owner.length === 0) return res.status(404).json({ message: 'Owner not found' });
 
-            const [assets] = await db.execute('SELECT * FROM assets WHERE user_id = ?', [owner[0].user_id]);
+        const ownerId = owner[0].user_id;
+        const otpHashed = await hashData(otp);
 
-            res.json({
-                success: true,
-                message: 'Vault access granted',
-                vaultData: assets
-            });
-        } else {
-            res.status(400).json({ success: false, message: 'Invalid verification code' });
+        // 1. Find the nominee and the request
+        const [rows] = await db.execute(`
+            SELECT sr.*, u.email as nominee_email, u.full_name as nominee_name 
+            FROM succession_requests sr
+            JOIN nominees n ON sr.nominee_id = n.nominee_id
+            JOIN users u ON n.linked_user_id = u.user_id
+            WHERE sr.user_id = ? AND n.linked_user_id = ? AND sr.claim_otp = ?
+            AND sr.otp_expires_at > NOW()
+        `, [ownerId, nomineeId, otpHashed]);
+
+        if (rows.length === 0) {
+            return res.status(400).json({ success: false, message: 'Invalid or expired verification code' });
         }
+
+        const requestData = rows[0];
+
+        // 2. Grant temporary access (Update status to APPROVED for this session)
+        await db.execute(
+            'UPDATE succession_requests SET status = "APPROVED" WHERE request_id = ?',
+            [requestData.request_id]
+        );
+
+        // 3. Send Completion Email/WhatsApp
+        try {
+            const { sendSuccessionFinalized } = require('../services/emailService');
+            const { sendWhatsAppTemplate } = require('../services/msg91Service');
+            
+            // Email Notification
+            if (requestData.nominee_email) {
+                await sendSuccessionFinalized(
+                    requestData.nominee_email, 
+                    requestData.nominee_name, 
+                    new Date().toLocaleDateString()
+                );
+            }
+
+            // WhatsApp Notification
+            const [nomineeDetails] = await db.execute('SELECT mobile FROM users WHERE user_id = ?', [nomineeId]);
+            if (nomineeDetails.length > 0 && nomineeDetails[0].mobile) {
+                await sendWhatsAppTemplate(
+                    nomineeDetails[0].mobile, 
+                    process.env.MSG91_SUCCESSION_DONE_ID || 'succession_guide_final_v1', 
+                    {
+                        "nominee_name": requestData.nominee_name,
+                        "completion_date": new Date().toLocaleDateString()
+                    }
+                );
+            }
+        } catch (notifErr) {
+            console.error('⚠️ [SUCCESSION] Failed to send succession finalized notifications:', notifErr);
+            // Non-blocking error
+        }
+
+        const [assets] = await db.execute('SELECT * FROM assets WHERE user_id = ?', [ownerId]);
+
+        res.json({
+            success: true,
+            message: 'Vault access granted',
+            vaultData: assets
+        });
     } catch (error) {
         console.error('❌ [SUCCESSION] verifyClaimOTP error:', error);
         res.status(500).json({ success: false, message: 'Verification failed' });
@@ -275,9 +366,10 @@ const getInheritedAccounts = async (req, res) => {
 
     try {
         const [rows] = await db.execute(`
-            SELECT u.user_id, u.full_name, u.email, n.relationship, n.created_at as linked_since
+            SELECT u.user_id, u.full_name, u.email, n.relationship, n.nominee_id, sr.status as claim_status
             FROM nominees n
             JOIN users u ON n.user_id = u.user_id
+            LEFT JOIN succession_requests sr ON (u.user_id = sr.user_id AND n.nominee_id = sr.nominee_id)
             WHERE n.linked_user_id = ? AND n.is_verified = 1
         `, [userId]);
 

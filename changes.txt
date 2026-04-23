@@ -103,3 +103,74 @@ When updating the web version, apply:
 2. Copy category_schemas.js to web backend
 3. Add /api/vault routes to web backend
 4. Update web frontend API calls from old endpoints to /api/vault/:category
+
+================================================================================
+[2026-04-11] NOMINEE VERIFICATION WORKFLOW & PROFILE REFINEMENT
+================================================================================
+
+--- BACKEND CHANGES ---
+
+1. MODIFIED authController.js: verifyNomineePhoneOTP 
+   - Now accepts mobile in request body.
+   - Persists verification status by updating nominees table (is_verified = 1).
+   - Added validation for OTP and mobile match.
+
+--- FRONTEND CHANGES (Flutter) ---
+
+2. IMPROVED account_screen.dart (Profile):
+   - Replaced text Gender/DOB with Dropdown and Native Date Picker.
+   - Added bottom padding for navigation bar compatibility.
+   - Enhanced font weights/contrast for better readability.
+
+3. MODIFIED nominees_screen.dart:
+   - Nominee tiles are now clickable to open Detail Modal.
+   - Added verification flow within the modal (Send OTP -> Enter OTP).
+   - Integrated SuccessAnimationOverlay on successful verification.
+
+4. MODIFIED dashboard_screen.dart:
+   - Added "Pending nominee verification" insight to the AI Insights row.
+   - Logic checks for unverified nominees via updated HealthService.
+
+5. UPDATED health_service.dart:
+   - Added allNomineesVerified flag to vault health calculation.
+   - Includes "Verify your nominee phone numbers" as a next step if pending.
+
+--- FOR WEBSITE VERSION ---
+1. Update verifyNomineePhoneOTP in web backend to match mobile logic.
+2. (Optional) Implement nominee verification UI in the web dashboard.
+
+================================================================================
+[2026-04-12] MULTI-VAULT ACCESS & SUCCESSION PROTOCOL FINALIZATION
+================================================================================
+
+--- BACKEND CHANGES ---
+
+1. NEW: Proxy Vault Access System (vaultController.js)
+   - Integrated 'x-vault-context' header to allow nominees to access inherited vaults.
+   - Enforced read-only middleware for proxy sessions.
+   - Added security PIN verification for succession claims.
+
+2. NEW: Inactivity Detection Service
+   - Added background job to check for user inactivity based on vault policy.
+   - Integrated with Succession Protocol.
+
+--- FRONTEND CHANGES (Flutter) ---
+
+3. NEW: Multi-Vault Switcher (dashboard_screen.dart)
+   - Added UI in profile section to switch between personal and inherited vaults.
+   - Dynamic UI state management for proxy access.
+
+4. NEW: Succession Protocol UI
+   - nominees_screen.dart: Integrated nominee verification and access status.
+   - succession_service.dart: Built full integration with backend proxy system.
+
+5. THEME & UI REFINEMENT:
+   - Optimized bento-grid dashboard for better performance.
+   - Fixed layout overflows in mobile/iPad views.
+
+--- RELEASE UPDATES ---
+1. Updated `build-app-release.sh` to include SQL migration files automatically.
+2. Generated combined deployment archive for mobile backend.
+3. Synced web version release with latest frontend build.
+
+================================================================================

@@ -120,7 +120,7 @@ const getSchemas = async (req, res) => {
 // GET /api/vault/summary — Dashboard counts per category & parent
 // ─────────────────────────────────────────────────────────────
 const getSummary = async (req, res) => {
-    const userId = req.user.id;
+    const userId = req.vaultUserId;
 
     try {
         const [rows] = await db.execute(
@@ -158,6 +158,7 @@ const getSummary = async (req, res) => {
         res.json({ 
             total, 
             parent_counts, 
+            counts: subcategory_counts, // Match frontend expectation
             subcategory_counts 
         });
     } catch (error) {
@@ -170,7 +171,7 @@ const getSummary = async (req, res) => {
 // GET /api/vault/search?q= — Cross-category search
 // ─────────────────────────────────────────────────────────────
 const searchItems = async (req, res) => {
-    const userId = req.user.id;
+    const userId = req.vaultUserId;
     const query = req.query.q;
 
     if (!query || query.trim().length < 2) {
@@ -196,9 +197,8 @@ const searchItems = async (req, res) => {
 // GET /api/vault/:category — List items in a category
 // ─────────────────────────────────────────────────────────────
 const getItems = async (req, res) => {
-    const userId = req.user.id;
+    const userId = req.vaultUserId;
     const { category } = req.params;
-    const vaultContext = req.header('x-vault-context');
 
     // Validate category
     if (!getValidCategories().includes(category)) {
@@ -206,26 +206,9 @@ const getItems = async (req, res) => {
     }
 
     try {
-        let targetUserId = userId;
-
-        // Nominee access logic (ported from web)
-        if (vaultContext && vaultContext !== 'null') {
-            const vaultOwnerId = parseInt(vaultContext);
-            const [accessRows] = await db.execute(
-                'SELECT nominee_id FROM nominees WHERE user_id = ? AND linked_user_id = ? AND is_verified = 1',
-                [vaultOwnerId, userId]
-            );
-
-            if (accessRows.length > 0) {
-                targetUserId = vaultOwnerId;
-            } else if (vaultOwnerId !== userId) {
-                return res.status(403).json({ message: 'Unauthorized access to this vault' });
-            }
-        }
-
         const [rows] = await db.execute(
             'SELECT * FROM assets WHERE user_id = ? AND category = ? ORDER BY created_at DESC',
-            [targetUserId, category]
+            [userId, category]
         );
 
         const items = rows.map(parseAssetRow);
@@ -235,6 +218,40 @@ const getItems = async (req, res) => {
         res.status(500).json({ message: `Error fetching ${category}` });
     }
 };
+
+// ─────────────────────────────────────────────────────────────
+// GET /api/vault/parent/:parentKey — Get all items in a parent group
+// ─────────────────────────────────────────────────────────────
+const getItemsByParent = async (req, res) => {
+    const userId = req.vaultUserId;
+    const { parentKey } = req.params;
+
+    // 1. Get all child category keys for this parent
+    const childCategories = Object.values(CATEGORY_SCHEMAS)
+        .filter(s => s.parent === parentKey)
+        .map(s => s.key);
+
+
+    if (childCategories.length === 0) {
+        // Might be a direct subcategory instead, or empty parent
+        return res.json([]);
+    }
+
+    try {
+        // 2. Fetch all items belonging to any of these children
+        const [rows] = await db.execute(
+            `SELECT * FROM assets WHERE user_id = ? AND category IN (${childCategories.map(() => '?').join(',')}) ORDER BY created_at DESC`,
+            [userId, ...childCategories]
+        );
+
+        const items = rows.map(parseAssetRow);
+        res.json(items);
+    } catch (error) {
+        console.error(`❌ [GET PARENT ${parentKey.toUpperCase()} ERROR]:`, error);
+        res.status(500).json({ message: `Error fetching items for parent category` });
+    }
+};
+
 
 // ─────────────────────────────────────────────────────────────
 // GET /api/vault/:category/:id — Get single item detail
@@ -278,6 +295,9 @@ const getItem = async (req, res) => {
 // POST /api/vault/:category — Add new item
 // ─────────────────────────────────────────────────────────────
 const addItem = async (req, res) => {
+    if (req.isProxyAccess) {
+        return res.status(403).json({ message: 'Read-only access: Nominees cannot add items to an inherited vault.' });
+    }
     const userId = req.user.id;
     const { category } = req.params;
     const { metadata, is_encrypted = 1 } = req.body;
@@ -414,6 +434,9 @@ const fetchItemBenefits = async (req, res) => {
 // PUT /api/vault/:category/:id — Update item
 // ─────────────────────────────────────────────────────────────
 const updateItem = async (req, res) => {
+    if (req.isProxyAccess) {
+        return res.status(403).json({ message: 'Read-only access: Nominees cannot modify items in an inherited vault.' });
+    }
     const userId = req.user.id;
     const { category, id } = req.params;
     const { metadata, is_encrypted = 1 } = req.body;
@@ -473,6 +496,9 @@ const updateItem = async (req, res) => {
 // DELETE /api/vault/:category/:id — Delete item
 // ─────────────────────────────────────────────────────────────
 const deleteItem = async (req, res) => {
+    if (req.isProxyAccess) {
+        return res.status(403).json({ message: 'Read-only access: Nominees cannot delete items from an inherited vault.' });
+    }
     const userId = req.user.id;
     const { category, id } = req.params;
 
@@ -516,5 +542,6 @@ module.exports = {
     addItem,
     updateItem,
     deleteItem,
+    getItemsByParent,
     fetchItemBenefits
 };

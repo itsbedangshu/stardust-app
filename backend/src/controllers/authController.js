@@ -1,7 +1,8 @@
 const db = require('../config/db');
 const { hashData, compareData } = require('../utils/hash');
 const jwt = require('jsonwebtoken');
-const { sendEmailOTP } = require('../services/emailService');
+const { sendEmailOTP, sendNomineeAppointment, sendSuccessionFinalized } = require('../services/emailService');
+const NotificationService = require('../services/notificationService');
 const { sendOTP } = require('../services/otpProvider');
 const User = require('../models/userModel');
 const InactivityService = require('../services/inactivityService');
@@ -85,7 +86,15 @@ const login = async (req, res) => {
         const otp_hash = await hashData(otp);
         const expires_at = new Date(Date.now() + 5 * 60 * 1000); // 5 mins
 
+        let mobileToUse = identifier;
         const channel = identifier.includes('@') ? 'EMAIL' : 'WHATSAPP';
+
+        if (channel === 'WHATSAPP') {
+            // Normalize mobile if not already prefixed
+            if (!mobileToUse.startsWith('+')) {
+                mobileToUse = mobileToUse.length === 10 ? '+91' + mobileToUse : (mobileToUse.startsWith('91') ? '+' + mobileToUse : '+91' + mobileToUse);
+            }
+        }
 
         await db.execute(
             'INSERT INTO otp_codes (user_id, otp_code, channel, expires_at) VALUES (?, ?, ?, ?)',
@@ -110,7 +119,7 @@ const login = async (req, res) => {
             if (channel === 'EMAIL') {
                 await sendEmailOTP(user.email, otp);
             } else {
-                await sendOTP(user.mobile, otp);
+                await sendOTP(mobileToUse || user.mobile, otp);
             }
         } catch (sendErr) {
             console.error('❌ [CRITICAL] Failed to send OTP:', sendErr.message);
@@ -148,6 +157,11 @@ const register = async (req, res) => {
         security_answers
     } = req.body;
 
+    let actualMobile = mobile;
+    if (actualMobile && !actualMobile.startsWith('+')) {
+        actualMobile = actualMobile.length === 10 ? '+91' + actualMobile : (actualMobile.startsWith('91') ? '+' + actualMobile : '+91' + actualMobile);
+    }
+
     const actualFullName = fullName || full_name;
     const actualSecurityAnswers = securityAnswers || security_answers;
 
@@ -161,11 +175,11 @@ const register = async (req, res) => {
         // Check if user already exists
         const [existing] = await db.execute(
             'SELECT user_id FROM users WHERE mobile = ?' + (email ? ' OR email = ?' : ''),
-            email ? [mobile, email] : [mobile]
+            email ? [actualMobile, email] : [actualMobile]
         );
 
         if (existing.length > 0) {
-            return res.status(400).json({ message: 'Account already exists. Please try login or forgot password.' });
+            return res.status(400).json({ message: 'Account already exists. Please login.' });
         }
 
         const password_hash = await hashData(password);
@@ -181,22 +195,27 @@ const register = async (req, res) => {
         // Store in PENDING table
         await db.execute(
             'INSERT INTO pending_registrations (full_name, email, mobile, password_hash, security_answers_json, otp_code_hash, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-            [actualFullName, email || '', mobile, password_hash, JSON.stringify(actualSecurityAnswers), otp_hash, expires_at]
+            [actualFullName, email || null, actualMobile, password_hash, JSON.stringify(actualSecurityAnswers), otp_hash, expires_at]
         );
 
         const channel = email ? 'EMAIL' : 'WHATSAPP';
 
         // ─── HIGH VISIBILITY LOG FOR OTP (DEV DEBUGGING) ───
         console.log('\n' + '█'.repeat(60));
-        console.log(`🔑 [STARDUST OTP] ${channel} for ${mobile} (${email || 'No Email'}):`);
+        console.log(`🔑 [STARDUST OTP] REGISTRATION for ${actualMobile} and ${email || 'No Email'}:`);
         console.log(`👉 VERIFICATION CODE: ${otp}`);
         console.log('█'.repeat(60) + '\n');
 
+        let sentChannels = [];
         try {
-            if (channel === 'EMAIL' && email) {
+            // ALWAYS send to mobile
+            await sendOTP(actualMobile, otp);
+            sentChannels.push('WHATSAPP/SMS');
+
+            // IF email is provided, ALSO send to email
+            if (email) {
                 await sendEmailOTP(email, otp);
-            } else {
-                await sendOTP(mobile, otp);
+                sentChannels.push('EMAIL');
             }
         } catch (sendErr) {
             console.error('⚠️ Failed during registration OTP send (Fallback to log):', sendErr.message);
@@ -204,10 +223,10 @@ const register = async (req, res) => {
         }
 
         res.status(200).json({
-            message: `OTP sent to ${channel}. Please verify to complete registration.`,
+            message: `OTP sent to ${sentChannels.join(' and ')}. Please verify to complete registration.`,
             status: 'REGISTRATION_OTP_REQUIRED',
             email,
-            destinationSnippet: channel === 'EMAIL' ? email : `XXXXXX${mobile.slice(-4)}`
+            destinationSnippet: email ? `${email} & XXXXXX${actualMobile.slice(-4)}` : `XXXXXX${actualMobile.slice(-4)}`
         });
 
     } catch (error) {
@@ -317,8 +336,8 @@ const verifyOTP = async (req, res) => {
                 const p = pending[0];
 
                 const [userResult] = await connection.execute(
-                    'INSERT INTO users (full_name, email, mobile, password_hash, security_code, is_verified, has_completed_onboarding) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                    [p.full_name, p.email, p.mobile, p.password_hash, rawSecurityCode, 1, 0]
+                    'INSERT INTO users (full_name, email, mobile, password_hash, security_code, is_verified, is_email_verified, has_completed_onboarding) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                    [p.full_name, p.email || null, p.mobile, p.password_hash, rawSecurityCode, 1, p.email ? 1 : 0, 0]
                 );
 
                 const newUserId = userResult.insertId;
@@ -412,7 +431,6 @@ const forgotPassword = async (req, res) => {
             return res.status(404).json({ message: 'User not found' });
         }
         const user = rows[0];
-
         const otp = Math.floor(100000 + Math.random() * 900000).toString();
         const otp_hash = await hashData(otp);
         const expires_at = new Date(Date.now() + 5 * 60 * 1000);
@@ -422,16 +440,23 @@ const forgotPassword = async (req, res) => {
             [otp_hash, expires_at, user.user_id]
         );
 
-        console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
-        console.log(`FORGOT PASSWORD OTP for ${user.mobile}: ${otp}`);
-        console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
-
+        let mobileToUse = user.mobile;
         const channel = isEmail ? 'EMAIL' : 'WHATSAPP';
+
+        if (channel === 'WHATSAPP') {
+            if (!mobileToUse.startsWith('+')) {
+                mobileToUse = mobileToUse.length === 10 ? '+91' + mobileToUse : (mobileToUse.startsWith('91') ? '+' + mobileToUse : '+91' + mobileToUse);
+            }
+        }
+
+        console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
+        console.log(`FORGOT PASSWORD OTP for ${mobileToUse}: ${otp}`);
+        console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
         try {
             if (channel === 'EMAIL') {
                 await sendEmailOTP(user.email, otp);
             } else {
-                await sendOTP(user.mobile, otp);
+                await sendOTP(mobileToUse || user.mobile, otp);
             }
             res.json({
                 message: `Password reset OTP sent to ${channel}`,
@@ -627,6 +652,12 @@ const recoverSendOTP = async (req, res) => {
                 const [n] = await db.execute('SELECT mobile FROM nominees WHERE user_id = ? LIMIT 1', [userId]);
                 if (n.length > 0) targetMobile = n[0].mobile;
             }
+
+            // Normalize mobile
+            if (targetMobile && !targetMobile.startsWith('+')) {
+                targetMobile = targetMobile.length === 10 ? '+91' + targetMobile : (targetMobile.startsWith('91') ? '+' + targetMobile : '+91' + targetMobile);
+            }
+
             await sendOTP(targetMobile, otp);
         }
 
@@ -764,7 +795,7 @@ const getOnboardingStatus = async (req, res) => {
 // ═══════════════════════════════════════════════════════
 
 const saveNominee = async (req, res) => {
-    const { full_name, mobile, country_code, relationship } = req.body;
+    const { full_name, mobile, country_code, relationship, email } = req.body;
     const userId = req.user.id;
 
     if (!full_name || !mobile || !relationship) {
@@ -775,36 +806,64 @@ const saveNominee = async (req, res) => {
         const [userRows] = await db.execute('SELECT nominee_limit FROM users WHERE user_id = ?', [userId]);
         const limit = userRows[0]?.nominee_limit || 2;
 
-        const [nominees] = await db.execute('SELECT nominee_id, mobile FROM nominees WHERE user_id = ?', [userId]);
+        const [nominees] = await db.execute('SELECT nominee_id, mobile, email, is_email_verified FROM nominees WHERE user_id = ?', [userId]);
         const fullMobile = (country_code || '+91') + mobile;
-        const existingNominee = nominees.find(n => n.mobile === fullMobile);
+        const existingNominee = nominees.find(n => n.mobile === fullMobile || (email && n.email === email));
 
         // Check if the nominee already has a user account
         const [existingUserRows] = await db.execute(
-            'SELECT user_id FROM users WHERE mobile = ?',
-            [fullMobile]
+            'SELECT user_id FROM users WHERE mobile = ? OR (email = ? AND email IS NOT NULL)',
+            [fullMobile, email || null]
         );
         const linkedUserId = existingUserRows[0]?.user_id || null;
 
         if (existingNominee) {
             await db.execute(
-                'UPDATE nominees SET full_name = ?, mobile = ?, relationship = ?, linked_user_id = ?, updated_at = NOW() WHERE nominee_id = ?',
-                [full_name, fullMobile, relationship, linkedUserId, existingNominee.nominee_id]
+                'UPDATE nominees SET full_name = ?, mobile = ?, email = ?, relationship = ?, linked_user_id = ?, updated_at = NOW() WHERE nominee_id = ?',
+                [full_name, fullMobile, email || existingNominee.email, relationship, linkedUserId, existingNominee.nominee_id]
             );
         } else {
             if (nominees.length >= limit) {
                 return res.status(400).json({ message: `Maximum of ${limit} nominees allowed for your vault policy.` });
             }
             await db.execute(
-                'INSERT INTO nominees (user_id, full_name, mobile, relationship, linked_user_id) VALUES (?, ?, ?, ?, ?)',
-                [userId, full_name, fullMobile, relationship, linkedUserId]
+                'INSERT INTO nominees (user_id, full_name, mobile, email, relationship, linked_user_id) VALUES (?, ?, ?, ?, ?, ?)',
+                [userId, full_name, fullMobile, email || null, relationship, linkedUserId]
             );
+
+            // Fetch owner name for notification
+            const [ownerRows] = await db.execute('SELECT full_name FROM users WHERE user_id = ?', [userId]);
+            const ownerName = ownerRows[0]?.full_name || "Account Owner";
+
+            // Notify nominee via Email (MSG91 Template)
+            if (email) {
+                await sendNomineeAppointment(email, full_name, ownerName);
+            }
         }
 
-        res.json({ message: 'Nominee information saved successfully.' });
+        res.json({ 
+            message: 'Nominee information saved successfully.',
+            email_verification_required: email ? true : false 
+        });
     } catch (error) {
         console.error(error);
         res.status(500).json({ message: 'Failed to save nominee' });
+    }
+};
+
+const deleteNominee = async (req, res) => {
+    const { id } = req.params;
+    const userId = req.user.id;
+
+    try {
+        const [result] = await db.execute('DELETE FROM nominees WHERE nominee_id = ? AND user_id = ?', [id, userId]);
+        if (result.affectedRows === 0) {
+            return res.status(404).json({ message: 'Nominee not found or unauthorized' });
+        }
+        res.json({ message: 'Nominee removed successfully' });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: 'Failed to delete nominee' });
     }
 };
 
@@ -938,7 +997,7 @@ const verifyNomineeEmailOTP = async (req, res) => {
 
         if (email) {
             await db.execute(
-                'UPDATE nominees SET is_email_verified = 1 WHERE user_id = ? AND email = ?',
+                'UPDATE nominees SET is_verified = 1, is_email_verified = 1 WHERE user_id = ? AND email = ?',
                 [userId, email]
             );
         }
@@ -954,7 +1013,7 @@ const sendNomineePhoneOTP = async (req, res) => {
     const { mobile, country_code } = req.body;
     const userId = req.user.id;
     if (!mobile) return res.status(400).json({ message: 'Mobile number is required' });
-    const fullMobile = (country_code || '+91') + mobile;
+    const fullMobile = mobile.startsWith('+') ? mobile : (country_code || '+91') + mobile;
     try {
         const otp = Math.floor(100000 + Math.random() * 900000).toString();
         const otp_hash = await hashData(otp);
@@ -969,18 +1028,31 @@ const sendNomineePhoneOTP = async (req, res) => {
 };
 
 const verifyNomineePhoneOTP = async (req, res) => {
-    const { otp } = req.body;
+    const { otp, mobile, country_code } = req.body;
     const userId = req.user.id;
+    if (!otp || !mobile) return res.status(400).json({ message: 'OTP and Mobile number are required' });
+    
+    const fullMobile = mobile.startsWith('+') ? mobile : (country_code || '+91') + mobile;
+
     try {
         const [rows] = await db.execute('SELECT * FROM otp_codes WHERE user_id = ? AND channel = "WHATSAPP" AND is_used = 0 ORDER BY created_at DESC LIMIT 1', [userId]);
         if (rows.length === 0 || new Date(rows[0].expires_at) < new Date()) return res.status(400).json({ message: 'Invalid or expired OTP' });
+        
         const isMatch = await compareData(otp, rows[0].otp_code);
         if (!isMatch) return res.status(400).json({ message: 'Invalid OTP' });
+        
         await db.execute('UPDATE otp_codes SET is_used = 1 WHERE otp_id = ?', [rows[0].otp_id]);
-        res.json({ message: 'Phone verified successfully' });
+        
+        // Update the nominee's verified status (general and phone-specific)
+        await db.execute(
+            'UPDATE nominees SET is_verified = 1, is_phone_verified = 1 WHERE user_id = ? AND mobile = ?',
+            [userId, mobile]
+        );
+        
+        res.json({ message: 'Nominee phone verified successfully' });
     } catch (error) {
         console.error(error);
-        res.status(500).json({ message: 'Failed to verify phone OTP' });
+        res.status(500).json({ message: 'Failed to verify nominee phone' });
     }
 };
 
@@ -1052,7 +1124,11 @@ const updateUserProfile = async (req, res) => {
             await db.execute('UPDATE users SET has_completed_onboarding = 1 WHERE user_id = ?', [userId]);
         }
 
-        res.json({ message: 'Profile updated successfully' });
+        res.json({ 
+            message: 'Profile updated successfully',
+            email_verification_required: email !== undefined ? true : false,
+            has_completed_onboarding: personalFields && nominees[0].count > 0 && security[0].count > 0
+        });
     } catch (error) {
         console.error(error);
         res.status(500).json({ message: 'Error updating profile' });
@@ -1206,6 +1282,18 @@ const linkNomineeAccount = async (req, res) => {
         }
 
         await db.execute('UPDATE nominees SET linked_user_id = ? WHERE nominee_id = ?', [currentUserId, nomineeId]);
+
+        // Notify nominee that succession is finalized (MSG91 Template)
+        await sendSuccessionFinalized(currentUser[0].email, currentUser[0].full_name, new Date().toLocaleDateString());
+
+        // In-App Notification (SUCCESSION)
+        await NotificationService.createNotification(
+            currentUserId,
+            'Vault Successfully Linked',
+            `You now have full access to ${inheritedOwner[0].full_name}'s legacy vault.`,
+            'SUCCESSION'
+        );
+
         res.json({ success: true, message: 'Vault linked successfully' });
     } catch (error) {
         console.error('❌ [AUTH] Link Error:', error);
@@ -1302,5 +1390,6 @@ module.exports = {
     updateVaultPolicy,
     sendUserEmailOTP,
     verifyUserEmailOTP,
-    deleteAccount
+    deleteAccount,
+    deleteNominee
 };

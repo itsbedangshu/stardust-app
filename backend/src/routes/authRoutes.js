@@ -32,7 +32,8 @@ const {
     updateVaultPolicy,
     sendUserEmailOTP,
     verifyUserEmailOTP,
-    deleteAccount
+    deleteAccount,
+    deleteNominee
 } = require('../controllers/authController');
 const { auth } = require('../middleware/auth');
 
@@ -82,6 +83,7 @@ router.post('/nominee/send-email-otp', auth, sendNomineeEmailOTP);
 router.post('/nominee/verify-email-otp', auth, verifyNomineeEmailOTP);
 router.post('/nominee/send-phone-otp', auth, sendNomineePhoneOTP);
 router.post('/nominee/verify-phone-otp', auth, verifyNomineePhoneOTP);
+router.delete('/nominee/:id', auth, deleteNominee);
 
 // Audit & Account Switching
 router.get('/audit-logs', auth, getAuditLogs);

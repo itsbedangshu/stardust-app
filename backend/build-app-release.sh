@@ -50,9 +50,26 @@ else
     print_warning "global-bundle.pem not found - DB connections might fail in prod"
 fi
 
+# Copy SQL Migrations
+print_status "Copying SQL migrations to release..."
+mkdir -p release/sql
+if [ -f "../sql_migration.sql" ]; then
+    cp ../sql_migration.sql release/sql/
+fi
+if [ -f "vault_migration_final.sql" ]; then
+    cp vault_migration_final.sql release/sql/
+fi
+if [ -f "inactivity_migration.sql" ]; then
+    cp inactivity_migration.sql release/sql/
+fi
+if [ -f "production_sync.sql" ]; then
+    cp production_sync.sql release/sql/
+fi
+
 # Create version info
 print_status "Creating version information..."
 echo "Build Date: $(date)" > release/VERSION.txt
+echo "Git Commit: $(git rev-parse HEAD 2>/dev/null || echo 'N/A')" >> release/VERSION.txt
 
 cat > release/DEPLOYMENT_INFO.txt << EOF
 Stardust App Backend - Deployment Package
@@ -63,10 +80,20 @@ Service Name: stardust-app
 Directory Structure:
 ├── app.jar                # Backend binary
 ├── .env                   # Backend credentials (DB/JWT/RDS)
-└── global-bundle.pem      # RDS Certificate
+├── global-bundle.pem      # RDS Certificate
+└── sql/                   # Database Migrations
+    ├── sql_migration.sql
+    ├── vault_migration_final.sql
+    ├── inactivity_migration.sql
+    └── production_sync.sql
 
 Built on: $(date)
 EOF
+
+# Create archive
+print_status "Creating deployment archive..."
+tar -czf stardust-app-release-$(date +%Y%m%d-%H%M%S).tar.gz release/
+print_status "Archive created: stardust-app-release-$(date +%Y%m%d-%H%M%S).tar.gz"
 
 print_status "🎉 Build completed successfully!"
 print_status "Release folder: ./release"

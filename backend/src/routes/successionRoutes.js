@@ -33,5 +33,7 @@ router.post('/submit-claim', auth, upload.single('proof'), submitManualClaim);
 // Succession Status & Access
 router.get('/my-claims', auth, getMyClaimStatuses);
 router.get('/approved-code', auth, getApprovedSecurityCode);
+router.post('/initiate-claim', auth, initiateClaim);
+router.post('/verify-claim-otp', auth, verifyClaimOTP);
 
 module.exports = router;

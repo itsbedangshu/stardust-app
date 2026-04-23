@@ -67,6 +67,8 @@ app.use('/api/uploads', require('./routes/uploadRoutes'));
 app.use('/api/security-logs', require('./routes/securityRoutes'));
 app.use('/api/succession', require('./routes/successionRoutes'));
 app.use('/api/ai', require('./routes/aiRoutes'));
+app.use('/api/feedback', require('./routes/feedbackRoutes'));
+app.use('/api/notifications', require('./routes/notificationRoutes'));
 
 // ⚠️ DEPRECATED — Old routes kept for backward compat (will be removed)
 app.use('/api/assets', require('./routes/assetRoutes'));

@@ -1,6 +1,7 @@
 const db = require('../config/db');
-const { sendEmail } = require('./emailService');
+const { sendPulseCheck, sendClaimInitiation } = require('./emailService');
 const { sendWhatsAppTemplate } = require('./msg91Service');
+const NotificationService = require('./notificationService');
 const crypto = require('crypto');
 
 /**
@@ -69,13 +70,21 @@ class InactivityService {
                 `;
                 
                 try {
-                    await sendEmail(user.email, emailSubject, emailHtml);
+                    await sendPulseCheck(user.email, user.full_name);
                     
                     // Also send WhatsApp pulse
                     await sendWhatsAppTemplate(user.mobile, 'stardust_security_pulse', {
                         owner_name: user.full_name,
                         months: user.reminder_interval.toString()
                     });
+
+                    // Create In-App Notification (SUCCESSION)
+                    await NotificationService.createNotification(
+                        user.user_id,
+                        'Security Pulse Check Required',
+                        `Your account has been inactive. Please log in to prevent your legacy protocol from initiating.`,
+                        'SUCCESSION'
+                    );
 
                     // Update reminder count
                     await db.execute(
@@ -135,10 +144,13 @@ class InactivityService {
                 `;
                 
                 try {
-                    await sendEmail(nominee.email, subject, html);
+                    const verificationUrl = `https://stardustlab.xyz/succession/verify?token=${token}`;
+                    await sendClaimInitiation(nominee.email, nominee.full_name, user.user_name, verificationUrl);
+                    
                     await sendWhatsAppTemplate(nominee.mobile, 'stardust_succession_notice', {
                         nominee_name: nominee.full_name,
-                        owner_name: user.user_name
+                        owner_name: user.user_name,
+                        verification_url: verificationUrl
                     });
                 } catch (err) {
                     console.error(`Failed to notify nominee ${nominee.email}:`, err);

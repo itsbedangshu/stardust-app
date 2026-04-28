@@ -65,14 +65,18 @@ fi
 if [ -f "production_sync.sql" ]; then
     cp production_sync.sql release/sql/
 fi
+if [ -f "unified_otp_migration.sql" ]; then
+    cp unified_otp_migration.sql release/sql/
+fi
 
 # Create version info
 print_status "Creating version information..."
-echo "Build Date: $(date)" > release/VERSION.txt
+echo "Build Version: 1.0.0+18" > release/VERSION.txt
+echo "Build Date: $(date)" >> release/VERSION.txt
 echo "Git Commit: $(git rev-parse HEAD 2>/dev/null || echo 'N/A')" >> release/VERSION.txt
 
 cat > release/DEPLOYMENT_INFO.txt << EOF
-Stardust App Backend - Deployment Package
+Stardust App Backend - Deployment Package (Build 18)
 Target: AWS EC2 (stardust-server)
 Port: 5099
 Service Name: stardust-app
@@ -85,7 +89,8 @@ Directory Structure:
     ├── sql_migration.sql
     ├── vault_migration_final.sql
     ├── inactivity_migration.sql
-    └── production_sync.sql
+    ├── production_sync.sql
+    └── unified_otp_migration.sql
 
 Built on: $(date)
 EOF

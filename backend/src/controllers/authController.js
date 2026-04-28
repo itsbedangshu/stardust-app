@@ -954,105 +954,78 @@ const verifyUserEmailOTP = async (req, res) => {
 // NOMINEE VERIFICATION (Email + Phone OTP)
 // ═══════════════════════════════════════════════════════
 
-const sendNomineeEmailOTP = async (req, res) => {
-    const { email } = req.body;
+const sendNomineeUnifiedOTP = async (req, res) => {
+    const { mobile, email, country_code } = req.body;
     const userId = req.user.id;
-    if (!email) return res.status(400).json({ message: 'Email is required' });
-
-    try {
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
-        const otp_hash = await hashData(otp);
-        const expires_at = new Date(Date.now() + 10 * 60 * 1000);
-
-        await db.execute(
-            'INSERT INTO otp_codes (user_id, otp_code, channel, expires_at) VALUES (?, ?, ?, ?)',
-            [userId, otp_hash, 'EMAIL', expires_at]
-        );
-
-        await sendEmailOTP(email, otp);
-        res.json({ message: `Verification OTP sent to ${email}` });
-    } catch (error) {
-        console.error('❌ [AUTH] Nominee Email OTP Error:', error);
-        res.status(500).json({ message: 'Failed to send email OTP' });
-    }
-};
-
-const verifyNomineeEmailOTP = async (req, res) => {
-    const { otp, email } = req.body;
-    const userId = req.user.id;
-    try {
-        const [rows] = await db.execute(
-            'SELECT * FROM otp_codes WHERE user_id = ? AND channel = "EMAIL" AND is_used = 0 ORDER BY created_at DESC LIMIT 1',
-            [userId]
-        );
-
-        if (rows.length === 0 || new Date(rows[0].expires_at) < new Date()) {
-            return res.status(400).json({ message: 'Invalid or expired OTP' });
-        }
-
-        const isMatch = await compareData(otp, rows[0].otp_code);
-        if (!isMatch) return res.status(400).json({ message: 'Invalid OTP' });
-
-        await db.execute('UPDATE otp_codes SET is_used = 1 WHERE otp_id = ?', [rows[0].otp_id]);
-
-        if (email) {
-            await db.execute(
-                'UPDATE nominees SET is_verified = 1, is_email_verified = 1 WHERE user_id = ? AND email = ?',
-                [userId, email]
-            );
-        }
-
-        res.json({ message: 'Email verified successfully', is_email_verified: true });
-    } catch (error) {
-        console.error(error);
-        res.status(500).json({ message: 'Failed to verify email OTP' });
-    }
-};
-
-const sendNomineePhoneOTP = async (req, res) => {
-    const { mobile, country_code } = req.body;
-    const userId = req.user.id;
-    if (!mobile) return res.status(400).json({ message: 'Mobile number is required' });
-    const fullMobile = mobile.startsWith('+') ? mobile : (country_code || '+91') + mobile;
-    try {
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
-        const otp_hash = await hashData(otp);
-        const expires_at = new Date(Date.now() + 10 * 60 * 1000);
-        await db.execute('INSERT INTO otp_codes (user_id, otp_code, channel, expires_at) VALUES (?, ?, ?, ?)', [userId, otp_hash, 'WHATSAPP', expires_at]);
-        await sendOTP(fullMobile, otp);
-        res.json({ message: `OTP sent to ${fullMobile}` });
-    } catch (error) {
-        console.error(error);
-        res.status(500).json({ message: 'Failed to send phone OTP' });
-    }
-};
-
-const verifyNomineePhoneOTP = async (req, res) => {
-    const { otp, mobile, country_code } = req.body;
-    const userId = req.user.id;
-    if (!otp || !mobile) return res.status(400).json({ message: 'OTP and Mobile number are required' });
+    if (!mobile) return res.status(400).json({ message: 'Mobile number is required for verification' });
     
     const fullMobile = mobile.startsWith('+') ? mobile : (country_code || '+91') + mobile;
 
     try {
-        const [rows] = await db.execute('SELECT * FROM otp_codes WHERE user_id = ? AND channel = "WHATSAPP" AND is_used = 0 ORDER BY created_at DESC LIMIT 1', [userId]);
-        if (rows.length === 0 || new Date(rows[0].expires_at) < new Date()) return res.status(400).json({ message: 'Invalid or expired OTP' });
-        
-        const isMatch = await compareData(otp, rows[0].otp_code);
-        if (!isMatch) return res.status(400).json({ message: 'Invalid OTP' });
-        
-        await db.execute('UPDATE otp_codes SET is_used = 1 WHERE otp_id = ?', [rows[0].otp_id]);
-        
-        // Update the nominee's verified status (general and phone-specific)
+        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        const otp_hash = await hashData(otp);
+        const expires_at = new Date(Date.now() + 10 * 60 * 1000);
+
+        // Store OTP in database
         await db.execute(
-            'UPDATE nominees SET is_verified = 1, is_phone_verified = 1 WHERE user_id = ? AND mobile = ?',
-            [userId, mobile]
+            'INSERT INTO otp_codes (user_id, otp_code, channel, expires_at) VALUES (?, ?, ?, ?)',
+            [userId, otp_hash, 'WHATSAPP', expires_at]
         );
-        
-        res.json({ message: 'Nominee phone verified successfully' });
+
+        // Send via WhatsApp/SMS
+        await sendOTP(fullMobile, otp);
+
+        // Send via Email if provided
+        if (email) {
+            await sendEmailOTP(email, otp);
+        }
+
+        res.json({ message: `Unified OTP sent to ${fullMobile}${email ? ' and ' + email : ''}` });
     } catch (error) {
-        console.error(error);
-        res.status(500).json({ message: 'Failed to verify nominee phone' });
+        console.error('❌ [AUTH] Nominee Unified OTP Error:', error);
+        res.status(500).json({ message: 'Failed to send unified verification pulse' });
+    }
+};
+
+const verifyNomineeUnifiedOTP = async (req, res) => {
+    const { otp, mobile, email, country_code } = req.body;
+    const userId = req.user.id;
+    if (!otp || !mobile) return res.status(400).json({ message: 'OTP and Mobile are required' });
+
+    const fullMobile = mobile.startsWith('+') ? mobile : (country_code || '+91') + mobile;
+
+    try {
+        const [rows] = await db.execute(
+            'SELECT * FROM otp_codes WHERE user_id = ? AND channel = "WHATSAPP" AND is_used = 0 ORDER BY created_at DESC LIMIT 1',
+            [userId]
+        );
+
+        if (rows.length === 0 || new Date(rows[0].expires_at) < new Date()) {
+            return res.status(400).json({ message: 'Pulse expired or invalid' });
+        }
+
+        const isMatch = await compareData(otp, rows[0].otp_code);
+        if (!isMatch) return res.status(400).json({ message: 'Incorrect pulse sequence' });
+
+        await db.execute('UPDATE otp_codes SET is_used = 1 WHERE otp_id = ?', [rows[0].otp_id]);
+
+        // Mark as verified in database
+        if (email) {
+            await db.execute(
+                'UPDATE nominees SET is_phone_verified = 1, is_email_verified = 1, is_verified = 1 WHERE user_id = ? AND mobile = ? AND email = ?',
+                [userId, fullMobile, email]
+            );
+        } else {
+            await db.execute(
+                'UPDATE nominees SET is_phone_verified = 1, is_verified = 1 WHERE user_id = ? AND mobile = ?',
+                [userId, fullMobile]
+            );
+        }
+
+        res.json({ success: true, message: 'Nominee verification finalized' });
+    } catch (error) {
+        console.error('❌ [AUTH] Nominee Unified Verify Error:', error);
+        res.status(500).json({ message: 'Verification protocol failure' });
     }
 };
 
@@ -1187,6 +1160,17 @@ const getProfileCompletion = async (req, res) => {
     }
 };
 
+const triggerVaultPulse = async (req, res) => {
+    const userId = req.user.id;
+    try {
+        await InactivityService.triggerUserPulse(userId);
+        res.json({ message: 'Test pulse sent successfully' });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: 'Error triggering test pulse' });
+    }
+};
+
 const updateVaultPolicy = async (req, res) => {
     const { inactivity_trigger_period, reminder_interval } = req.body;
     const userId = req.user.id;
@@ -1238,12 +1222,20 @@ const getNomineeOpportunities = async (req, res) => {
             }
         }
 
+        // Show vaults where current user is a nominee but hasn't UNLOCKED access yet
         const [rows] = await db.execute(`
-            SELECT u_owner.full_name as owner_name, u_owner.email as owner_email, n.nominee_id, n.relationship
+            SELECT 
+                u_owner.full_name as owner_name, 
+                u_owner.email as owner_email, 
+                u_owner.mobile as owner_mobile,
+                n.nominee_id, 
+                n.relationship,
+                sr.status as claim_status
             FROM nominees n
             JOIN users u_owner ON n.user_id = u_owner.user_id
+            LEFT JOIN succession_requests sr ON (n.user_id = sr.user_id AND n.nominee_id = sr.nominee_id)
             WHERE (n.email = ? OR n.mobile = ?)
-            AND n.linked_user_id IS NULL
+            AND (sr.status IS NULL OR sr.status != 'APPROVED')
         `, [email, mobile]);
         
         res.json(rows);
@@ -1253,7 +1245,128 @@ const getNomineeOpportunities = async (req, res) => {
     }
 };
 
+const initiateLinkVerification = async (req, res) => {
+    const { nomineeId, ownerPhone, securityCode } = req.body;
+    const currentUserId = req.user.id;
+
+    try {
+        const [nomineeRows] = await db.execute('SELECT user_id, email, mobile FROM nominees WHERE nominee_id = ?', [nomineeId]);
+        if (nomineeRows.length === 0) return res.status(404).json({ message: 'Nominee record not found' });
+
+        const ownerId = nomineeRows[0].user_id;
+
+        // Check if current user is indeed the nominee
+        const [currentUser] = await db.execute('SELECT email, mobile FROM users WHERE user_id = ?', [currentUserId]);
+        const isMatchNominee = (currentUser[0].email === nomineeRows[0].email || currentUser[0].mobile === nomineeRows[0].mobile);
+        if (!isMatchNominee) {
+            return res.status(403).json({ message: 'Unauthorized: You are not the nominee for this record' });
+        }
+
+        // Verify Owner Phone and Security Code
+        const [ownerRows] = await db.execute('SELECT mobile, security_code FROM users WHERE user_id = ?', [ownerId]);
+        if (ownerRows.length === 0) return res.status(404).json({ message: 'Vault owner not found' });
+
+        // Normalize phones for comparison
+        const normalize = (p) => p?.replace(/[\s+]/g, '').slice(-10);
+        if (normalize(ownerPhone) !== normalize(ownerRows[0].mobile)) {
+            return res.status(400).json({ message: 'Owner phone number mismatch' });
+        }
+
+        const sanitizeCode = (code) => code?.replace(/[-\s]/g, '').toUpperCase();
+        if (sanitizeCode(securityCode) !== sanitizeCode(ownerRows[0].security_code)) {
+            return res.status(400).json({ message: 'Invalid security code' });
+        }
+
+        // Verification Passed -> Send OTP to Owner's Phone
+        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        const otp_hash = await hashData(otp);
+        const expires_at = new Date(Date.now() + 10 * 60 * 1000); // 10 mins
+
+        // Store OTP - we associate it with the currentUserId but tag it as VAULT_LINK
+        await db.execute(
+            'INSERT INTO otp_codes (user_id, otp_code, channel, expires_at) VALUES (?, ?, ?, ?)',
+            [currentUserId, otp_hash, 'VAULT_LINK', expires_at]
+        );
+
+        console.log(`🔑 [VAULT LINK OTP] for Owner ${ownerRows[0].mobile}: ${otp}`);
+
+        // Send OTP to Owner
+        try {
+            await sendOTP(ownerRows[0].mobile, otp);
+        } catch (sendErr) {
+            console.error('⚠️ Failed to send Vault Link OTP:', sendErr.message);
+        }
+
+        res.json({ 
+            success: true, 
+            status: 'OTP_SENT', 
+            message: 'Verification pulse transmitted to vault owner.',
+            destinationSnippet: `XXXXXX${ownerRows[0].mobile.slice(-4)}`
+        });
+
+    } catch (error) {
+        console.error('❌ [AUTH] Initiate Link Error:', error);
+        res.status(500).json({ message: 'Error initiating vault verification' });
+    }
+};
+
+const verifyLinkOTP = async (req, res) => {
+    const { nomineeId, otp } = req.body;
+    const currentUserId = req.user.id;
+
+    try {
+        // 1. Verify OTP
+        const [otpRows] = await db.execute(
+            'SELECT * FROM otp_codes WHERE user_id = ? AND channel = "VAULT_LINK" AND is_used = 0 ORDER BY created_at DESC LIMIT 1',
+            [currentUserId]
+        );
+
+        if (otpRows.length === 0 || new Date(otpRows[0].expires_at) < new Date()) {
+            return res.status(400).json({ message: 'OTP expired or not found' });
+        }
+
+        const isMatch = await compareData(otp, otpRows[0].otp_code);
+        if (!isMatch) return res.status(400).json({ message: 'Invalid OTP' });
+
+        // 2. OTP valid -> Mark used and link account
+        await db.execute('UPDATE otp_codes SET is_used = 1 WHERE otp_id = ?', [otpRows[0].otp_id]);
+
+        const [nomineeRows] = await db.execute('SELECT user_id FROM nominees WHERE nominee_id = ?', [nomineeId]);
+        if (nomineeRows.length === 0) return res.status(404).json({ message: 'Nominee record missing' });
+
+        const ownerId = nomineeRows[0].user_id;
+
+        await db.execute('UPDATE nominees SET linked_user_id = ?, is_verified = 1 WHERE nominee_id = ?', [currentUserId, nomineeId]);
+
+        // 3. Post-link actions
+        const [ownerDetails] = await db.execute('SELECT full_name, email FROM users WHERE user_id = ?', [ownerId]);
+        const ownerName = ownerDetails[0]?.full_name || 'Legacy';
+        const [currentUser] = await db.execute('SELECT full_name, email FROM users WHERE user_id = ?', [currentUserId]);
+
+        await sendSuccessionFinalized(
+            currentUser[0].email, 
+            currentUser[0].full_name, 
+            ownerName,
+            new Date().toLocaleDateString()
+        );
+
+        await NotificationService.createNotification(
+            currentUserId,
+            'Vault Successfully Linked',
+            `You now have full access to ${ownerName}'s legacy vault.`,
+            'SUCCESSION'
+        );
+
+        res.json({ success: true, message: 'Vault linked and accessible.' });
+
+    } catch (error) {
+        console.error('❌ [AUTH] Verify Link OTP Error:', error);
+        res.status(500).json({ message: 'Error finalizing vault link' });
+    }
+};
+
 const linkNomineeAccount = async (req, res) => {
+    // Keep this as fallback or legacy if needed, but the UI will use the 2-step flow
     const { nomineeId, securityCode } = req.body;
     const currentUserId = req.user.id;
 
@@ -1264,36 +1377,18 @@ const linkNomineeAccount = async (req, res) => {
         const ownerId = nomineeRows[0].user_id;
 
         const [currentUser] = await db.execute('SELECT email, mobile FROM users WHERE user_id = ?', [currentUserId]);
-        if (currentUser.length === 0) return res.status(404).json({ message: 'User not found' });
-
         const isMatchNominee = (currentUser[0].email === nomineeRows[0].email || currentUser[0].mobile === nomineeRows[0].mobile);
         if (!isMatchNominee) {
             return res.status(403).json({ message: 'Unauthorized: You are not the nominee for this record' });
         }
 
         const [ownerRows] = await db.execute('SELECT security_code FROM users WHERE user_id = ?', [ownerId]);
-        if (ownerRows.length === 0 || !ownerRows[0].security_code) {
-            return res.status(404).json({ message: 'Vault owner not found or missing security code' });
-        }
-
         const sanitize = (code) => code?.replace(/[-\s]/g, '').toUpperCase();
         if (sanitize(securityCode) !== sanitize(ownerRows[0].security_code)) {
             return res.status(400).json({ message: 'Invalid security code' });
         }
 
         await db.execute('UPDATE nominees SET linked_user_id = ? WHERE nominee_id = ?', [currentUserId, nomineeId]);
-
-        // Notify nominee that succession is finalized (MSG91 Template)
-        await sendSuccessionFinalized(currentUser[0].email, currentUser[0].full_name, new Date().toLocaleDateString());
-
-        // In-App Notification (SUCCESSION)
-        await NotificationService.createNotification(
-            currentUserId,
-            'Vault Successfully Linked',
-            `You now have full access to ${inheritedOwner[0].full_name}'s legacy vault.`,
-            'SUCCESSION'
-        );
-
         res.json({ success: true, message: 'Vault linked successfully' });
     } catch (error) {
         console.error('❌ [AUTH] Link Error:', error);
@@ -1373,13 +1468,13 @@ module.exports = {
     getOnboardingStatus,
     saveNominee,
     getNominee,
-    sendNomineeEmailOTP,
-    verifyNomineeEmailOTP,
-    sendNomineePhoneOTP,
-    verifyNomineePhoneOTP,
+    sendNomineeUnifiedOTP,
+    verifyNomineeUnifiedOTP,
     getAuditLogs,
     getNomineeOpportunities,
     linkNomineeAccount,
+    initiateLinkVerification,
+    verifyLinkOTP,
     getUserProfile,
     updateUserProfile,
     getProfileCompletion,
@@ -1388,6 +1483,7 @@ module.exports = {
     recoverVerify,
     recoverUpdateAccount,
     updateVaultPolicy,
+    triggerVaultPulse,
     sendUserEmailOTP,
     verifyUserEmailOTP,
     deleteAccount,

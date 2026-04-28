@@ -183,6 +183,30 @@ class InactivityService {
             console.error('Failed to reset inactivity:', err);
         }
     }
+    /**
+     * Triggers a manual pulse check for testing purposes.
+     * Restored for Build 18.
+     */
+    static async triggerUserPulse(userId) {
+        const [users] = await db.execute('SELECT user_id, email, mobile, full_name, reminder_interval FROM users WHERE user_id = ?', [userId]);
+        if (users.length === 0) throw new Error('User not found');
+        
+        const user = users[0];
+        console.log(`📡 [PULSE TEST]: Triggering manual pulse for ${user.email}`);
+
+        await sendPulseCheck(user.email, user.full_name);
+        await sendWhatsAppTemplate(user.mobile, 'stardust_security_pulse', {
+            owner_name: user.full_name,
+            months: user.reminder_interval.toString()
+        });
+        await NotificationService.createNotification(
+            user.user_id,
+            'Security Pulse Check (Test)',
+            `This is a test of your Legacy Protection Protocol. Your pulse reminders are working correctly.`,
+            'SUCCESSION'
+        );
+        return true;
+    }
 }
 
 module.exports = InactivityService;

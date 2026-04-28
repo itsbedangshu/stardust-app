@@ -174,3 +174,27 @@ When updating the web version, apply:
 3. Synced web version release with latest frontend build.
 
 ================================================================================
+
+================================================================================
+[2026-04-27] BUILD 17: UX REFINEMENT & NOTCH SAFETY
+================================================================================
+
+--- FRONTEND CHANGES (Flutter) ---
+
+1. NEW: Unified UI Utility (lib/utils/ui_utils.dart)
+   - Centralized all SnackBar and Haptic feedback logic.
+   - Replaced legacy ScaffoldMessenger calls across 15+ screens.
+
+2. NOTCH SAFETY & UX:
+   - showTopSnackBar: Implemented dynamic top padding for notched devices (iPhone 14/15, Android islands).
+   - Fixed modal collision where SnackBars were hidden behind bottom sheets.
+
+3. HAPTIC FEEDBACK:
+   - Added tactile vibrations for all major success (light thud) and error (warning buzz) events.
+
+4. INLINE ERROR HANDLING:
+   - nominees_screen.dart & account_screen.dart: Integrated inline error banners for immediate form feedback.
+
+--- RELEASE UPDATES ---
+1. Bumped build version to 17 across Backend and Frontend.
+2. Updated deployment metadata in release folder.

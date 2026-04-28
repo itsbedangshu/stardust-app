@@ -12,7 +12,7 @@ process.on('unhandledRejection', (reason, promise) => {
     console.error('🔴 UNHANDLED REJECTION:', reason);
 });
 process.on('uncaughtException', (err) => {
-    console.error('🔴 UNCAUGHT EXCEPTION:', err.message);
+    console.error('🔴 UNCAUGHT EXCEPTION:', err.stack);
 });
 
 const InactivityService = require('./services/inactivityService');

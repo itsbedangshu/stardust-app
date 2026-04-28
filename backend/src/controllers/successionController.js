@@ -366,7 +366,7 @@ const getInheritedAccounts = async (req, res) => {
 
     try {
         const [rows] = await db.execute(`
-            SELECT u.user_id, u.full_name, u.email, n.relationship, n.nominee_id, sr.status as claim_status
+            SELECT u.user_id, u.full_name, u.email, n.relationship, n.nominee_id, sr.status as claim_status, 1 as is_linked
             FROM nominees n
             JOIN users u ON n.user_id = u.user_id
             LEFT JOIN succession_requests sr ON (u.user_id = sr.user_id AND n.nominee_id = sr.nominee_id)

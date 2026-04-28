@@ -1,6 +1,6 @@
 {
   "name": "stardust-app-backend",
-  "version": "1.0.0",
+  "version": "1.0.18",
   "description": "Stardust Vault Mobile App Backend",
   "main": "src/app.js",
   "bin": "src/app.js",

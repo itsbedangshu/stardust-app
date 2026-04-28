@@ -15,10 +15,8 @@ const {
     getOnboardingStatus,
     saveNominee,
     getNominee,
-    sendNomineeEmailOTP,
-    verifyNomineeEmailOTP,
-    sendNomineePhoneOTP,
-    verifyNomineePhoneOTP,
+    sendNomineeUnifiedOTP,
+    verifyNomineeUnifiedOTP,
     getProfileCompletion,
     getUserProfile,
     updateUserProfile,
@@ -33,7 +31,10 @@ const {
     sendUserEmailOTP,
     verifyUserEmailOTP,
     deleteAccount,
-    deleteNominee
+    deleteNominee,
+    initiateLinkVerification,
+    verifyLinkOTP,
+    triggerVaultPulse
 } = require('../controllers/authController');
 const { auth } = require('../middleware/auth');
 
@@ -79,15 +80,16 @@ router.delete('/account', auth, deleteAccount);
 // Nominee Management
 router.post('/nominee', auth, saveNominee);
 router.get('/nominee', auth, getNominee);
-router.post('/nominee/send-email-otp', auth, sendNomineeEmailOTP);
-router.post('/nominee/verify-email-otp', auth, verifyNomineeEmailOTP);
-router.post('/nominee/send-phone-otp', auth, sendNomineePhoneOTP);
-router.post('/nominee/verify-phone-otp', auth, verifyNomineePhoneOTP);
+router.post('/nominee/send-otp', auth, sendNomineeUnifiedOTP);
+router.post('/nominee/verify-otp', auth, verifyNomineeUnifiedOTP);
 router.delete('/nominee/:id', auth, deleteNominee);
 
 // Audit & Account Switching
 router.get('/audit-logs', auth, getAuditLogs);
 router.get('/nominee-opportunities', auth, getNomineeOpportunities);
 router.post('/link-account', auth, linkNomineeAccount);
+router.post('/initiate-link-verification', auth, initiateLinkVerification);
+router.post('/verify-link-otp', auth, verifyLinkOTP);
+router.post('/trigger-pulse-test', auth, triggerVaultPulse);
 
 module.exports = router;

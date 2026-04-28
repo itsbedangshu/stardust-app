@@ -19,11 +19,12 @@ const auth = async (req, res, next) => {
             const targetUserId = parseInt(vaultContext);
             const db = require('../config/db');
 
-            // Verify if this user is a verified nominee for the target
+            // Verify if this user is a verified nominee AND has an APPROVED claim for the target
             const [rows] = await db.execute(`
                 SELECT n.nominee_id 
                 FROM nominees n
-                WHERE n.user_id = ? AND n.linked_user_id = ? AND n.is_verified = 1
+                JOIN succession_requests sr ON n.user_id = sr.user_id AND n.nominee_id = sr.nominee_id
+                WHERE n.user_id = ? AND n.linked_user_id = ? AND n.is_verified = 1 AND sr.status = 'APPROVED'
             `, [targetUserId, decoded.id]);
 
             if (rows.length > 0) {

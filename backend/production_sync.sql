@@ -76,6 +76,7 @@ CALL AddColumnIfMissing('users', 'succession_status', "enum('NONE','RED','ORANGE
 CALL AddColumnIfMissing('users', 'inactivity_trigger_period', 'int DEFAULT 6');
 CALL AddColumnIfMissing('users', 'reminder_interval', 'int DEFAULT 3');
 CALL AddColumnIfMissing('users', 'nominee_limit', 'int DEFAULT 2');
+CALL AddColumnIfMissing('users', 'is_email_verified', 'tinyint(1) DEFAULT 0');
 
 -- 4. VAULT & CATEGORIES SYSTEM
 CREATE TABLE IF NOT EXISTS `categories` (

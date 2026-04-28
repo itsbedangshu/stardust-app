@@ -11,12 +11,14 @@ class AssetDetailScreen extends StatefulWidget {
   final CategorySchema schema;
   final Map<String, dynamic> item;
   final VoidCallback? onUpdate;
+  final bool isReadOnly;
 
   const AssetDetailScreen({
     super.key,
     required this.schema,
     required this.item,
     this.onUpdate,
+    this.isReadOnly = false,
   });
 
   @override
@@ -167,33 +169,35 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
                           ),
                         ),
                         const Spacer(),
-                        // Edit button
-                        GestureDetector(
-                          onTap: _showEditForm,
-                          child: Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: categoryColor.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(12),
+                        if (!widget.isReadOnly) ...[
+                          // Edit button
+                          GestureDetector(
+                            onTap: _showEditForm,
+                            child: Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: categoryColor.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(Icons.edit_rounded, size: 20, color: categoryColor),
                             ),
-                            child: Icon(Icons.edit_rounded, size: 20, color: categoryColor),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        // Delete button
-                        GestureDetector(
-                          onTap: _isDeleting ? null : _confirmDelete,
-                          child: Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: Colors.red.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(12),
+                          const SizedBox(width: 8),
+                          // Delete button
+                          GestureDetector(
+                            onTap: _isDeleting ? null : _confirmDelete,
+                            child: Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: Colors.red.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: _isDeleting
+                                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                                  : Icon(Icons.delete_outline_rounded, size: 20, color: Colors.red.shade400),
                             ),
-                            child: _isDeleting
-                                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                                : Icon(Icons.delete_outline_rounded, size: 20, color: Colors.red.shade400),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 24),
@@ -355,6 +359,7 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
                                 heightFactor: 0.8,
                                 child: BenefitModal(
                                   item: _item,
+                                  isReadOnly: widget.isReadOnly,
                                   onUpdate: () async {
                                     final updated = await _vaultService.getItem(widget.schema.key, _item['asset_id']);
                                     setState(() => _item = updated);

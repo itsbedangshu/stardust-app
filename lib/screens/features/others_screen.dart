@@ -15,7 +15,8 @@ import 'package:flutter/material.dart';
 class OthersScreen extends StatefulWidget {
   final VoidCallback? onBack;
   final bool isGuest;
-  const OthersScreen({super.key, this.onBack, this.isGuest = false});
+  final bool isReadOnly;
+  const OthersScreen({super.key, this.onBack, this.isGuest = false, this.isReadOnly = false});
 
   @override
   State<OthersScreen> createState() => _OthersScreenState();
@@ -224,7 +225,7 @@ class _OthersScreenState extends State<OthersScreen> {
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: widget.isReadOnly ? null : FloatingActionButton(
         onPressed: _addDoc,
         backgroundColor: Theme.of(context).colorScheme.primary,
         child: const Icon(Icons.upload_file_rounded, color: Colors.white),

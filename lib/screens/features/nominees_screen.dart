@@ -2,15 +2,17 @@ import 'package:flutter/material.dart';
 import '../../theme.dart';
 import '../../services/nominee_service.dart';
 import '../../widgets/clay_card.dart';
+import '../../widgets/add_nominee_modal.dart';
+import '../../widgets/nominee_detail_sheet.dart';
 import 'package:animate_do/animate_do.dart';
 import '../../widgets/login_prompt.dart';
-import '../../widgets/success_animation.dart';
 
 class NomineesScreen extends StatefulWidget {
   final VoidCallback onBack;
   final bool isGuest;
+  final bool isReadOnly;
 
-  const NomineesScreen({super.key, required this.onBack, this.isGuest = false});
+  const NomineesScreen({super.key, required this.onBack, this.isGuest = false, this.isReadOnly = false});
 
   @override
   State<NomineesScreen> createState() => _NomineesScreenState();
@@ -45,14 +47,31 @@ class _NomineesScreenState extends State<NomineesScreen> {
     }
   }
 
-  void _addNominee() {
+  void _showAddNomineeModal() {
     if (widget.isGuest) {
       LoginRequiredPrompt.show(context);
       return;
     }
-    // Placeholder for Add Nominee flow
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Nominee Management in progress...')),
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => AddNomineeModal(
+        onNomineeAdded: _loadNominees,
+      ),
+    );
+  }
+
+  void _showNomineeDetail(Map<String, dynamic> nominee) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => NomineeDetailSheet(
+        nominee: nominee,
+        onRemoved: _loadNominees,
+        onVerified: _loadNominees,
+      ),
     );
   }
 
@@ -63,7 +82,7 @@ class _NomineesScreenState extends State<NomineesScreen> {
 
     return Column(
       children: [
-        // Header
+        // Header — matches SS#13 exactly
         Padding(
           padding: const EdgeInsets.all(AppSpacing.edge),
           child: Row(
@@ -87,7 +106,12 @@ class _NomineesScreenState extends State<NomineesScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('My Nominees', style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
-                    Text('Choose who can access your vault when needed.', style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.5))),
+                    Text(
+                      'Choose who can access your vault when needed.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -112,23 +136,27 @@ class _NomineesScreenState extends State<NomineesScreen> {
                         ),
         ),
 
-        // Action Footer
-        Padding(
-          padding: const EdgeInsets.all(AppSpacing.edge),
-          child: SizedBox(
-            width: double.infinity,
-            height: 56,
-            child: ElevatedButton.icon(
-              onPressed: _addNominee,
-              icon: const Icon(Icons.person_add_rounded, color: Colors.white),
-              label: const Text('Add New Nominee', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: color,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        // Action Footer — matches SS#13 "Add New Nominee" button
+        if (!widget.isReadOnly)
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.edge),
+            child: SizedBox(
+              width: double.infinity,
+              height: 56,
+              child: ElevatedButton.icon(
+                onPressed: _showAddNomineeModal,
+                icon: const Icon(Icons.person_add_rounded, color: Colors.white),
+                label: const Text(
+                  'Add New Nominee',
+                  style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: color,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                ),
               ),
             ),
           ),
-        ),
         const SizedBox(height: 80),
       ],
     );
@@ -136,53 +164,83 @@ class _NomineesScreenState extends State<NomineesScreen> {
 
   Widget _nomineeTile(Map<String, dynamic> nominee, int index) {
     final theme = Theme.of(context);
-    final status = nominee['status'] ?? 'Active';
     final isVerified = nominee['is_verified'] == 1 || nominee['is_verified'] == true;
+    final name = nominee['full_name'] ?? 'Unknown Member';
+    final relationship = nominee['relationship'] ?? 'Family';
+    final initial = name.isNotEmpty ? name[0].toUpperCase() : 'N';
 
     return FadeInUp(
       duration: const Duration(milliseconds: 400),
       delay: Duration(milliseconds: 50 * index),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        child: ClayCard(
-          elevated: true,
-          accentColor: AppTheme.primaryBlue,
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 24,
-                backgroundColor: AppTheme.primaryBlue.withValues(alpha: 0.1),
-                child: Text(nominee['full_name']?.substring(0, 1).toUpperCase() ?? 'N', 
-                  style: const TextStyle(color: AppTheme.primaryBlue, fontWeight: FontWeight.bold)),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      child: GestureDetector(
+        onTap: () => _showNomineeDetail(nominee),
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          child: ClayCard(
+            elevated: true,
+            accentColor: AppTheme.primaryBlue,
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 24,
+                  backgroundColor: AppTheme.primaryBlue.withValues(alpha: 0.1),
+                  child: Text(
+                    initial,
+                    style: const TextStyle(
+                      color: AppTheme.primaryBlue,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        relationship,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text(nominee['full_name'] ?? 'Unknown Member', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-                    Text(nominee['relationship'] ?? 'Family Member', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.5))),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: isVerified
+                            ? Colors.green.withValues(alpha: 0.1)
+                            : Colors.orange.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        isVerified ? 'Verified' : 'Pending',
+                        style: TextStyle(
+                          color: isVerified ? Colors.green : Colors.orange,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
+                    ),
                   ],
                 ),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: isVerified ? Colors.green.withValues(alpha: 0.1) : Colors.orange.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(isVerified ? 'Verified' : 'Pending', 
-                      style: TextStyle(color: isVerified ? Colors.green : Colors.orange, fontWeight: FontWeight.bold, fontSize: 10)),
-                  ),
-                  const SizedBox(height: 4),
-                  Icon(Icons.chevron_right_rounded, color: theme.colorScheme.onSurface.withValues(alpha: 0.3)),
-                ],
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -201,9 +259,13 @@ class _NomineesScreenState extends State<NomineesScreen> {
           const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 40),
-            child: Text('Add trusted family members or friends who should be notified when necessary.',
+            child: Text(
+              'Add trusted family members or friends who should be notified when necessary.',
               textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.5))),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+              ),
+            ),
           ),
         ],
       ),

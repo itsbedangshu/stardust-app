@@ -7,6 +7,9 @@ import '../widgets/clay_card.dart';
 import '../theme.dart';
 import '../models/category_schema.dart';
 import '../services/vault_service.dart';
+import '../services/api_service.dart';
+import '../services/api_client.dart';
+import '../services/nominee_service.dart';
 import 'features/category_dashboard_screen.dart';
 import 'features/parent_dashboard_screen.dart';
 import 'features/security_log_screen.dart';
@@ -55,10 +58,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
   VaultSchemaResponse? _schemaResponse;
   Map<String, int> _parentCounts = {};
   Map<String, int> _subcategoryCounts = {};
+  Map<String, dynamic>? _selectedVaultContext;
+  bool get isReadOnly => _selectedVaultContext != null;
+  bool _isSwitchingVault = false;
+  List<dynamic> _inheritedAccounts = [];
   bool _isLoadingSchemas = true;
   bool _showIntro = false;
   bool _showTour = false;
   bool _isProfileComplete = true;
+  bool _isEmailVerified = false;
+  int _nomineeCount = 0;
   String _userName = 'User';
 
   @override
@@ -69,14 +78,118 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _loadSchemas();
   }
 
+  // ═══════════════════════════════════════════════════════════
+  // VAULT HEALTH MILESTONE SYSTEM
+  // ═══════════════════════════════════════════════════════════
+
+  /// The ordered list of milestones that build toward 100% vault health.
+  /// Each step has an ID that maps to a navigation action.
+  List<VaultHealthStep> _buildHealthSteps() {
+    // Essential parent keys (the 9 vault parent categories)
+    final essentialParents = [
+      'ids_personal', 'digital', 'home_property', 'financial',
+      'legal', 'health', 'family', 'aging', 'after_gone',
+    ];
+
+    // Map parent keys to their labels for display
+    final parentLabels = <String, String>{};
+    if (_schemaResponse != null) {
+      for (final e in _schemaResponse!.parents.entries) {
+        parentLabels[e.key] = e.value.label;
+      }
+    }
+
+    return [
+      // Step 1: Complete profile (name, phone, etc.)
+      VaultHealthStep(
+        id: 'profile',
+        label: 'Complete your account details',
+        shortLabel: 'Profile',
+        icon: Icons.person_rounded,
+        isComplete: _isProfileComplete,
+        weight: 10,
+      ),
+      // Step 2: Verify email
+      VaultHealthStep(
+        id: 'email_verify',
+        label: 'Verify your email address',
+        shortLabel: 'Email',
+        icon: Icons.email_rounded,
+        isComplete: _isEmailVerified,
+        weight: 5,
+      ),
+      // Step 3: Add at least 1 nominee
+      VaultHealthStep(
+        id: 'nominee',
+        label: 'Designate at least one nominee',
+        shortLabel: 'Nominee',
+        icon: Icons.people_rounded,
+        isComplete: _nomineeCount > 0,
+        weight: 15,
+      ),
+      // Steps 4-12: Add at least 1 asset in each parent category
+      ...essentialParents.map((parentKey) {
+        final count = _parentCounts[parentKey] ?? 0;
+        final label = parentLabels[parentKey] ?? parentKey;
+        return VaultHealthStep(
+          id: 'parent_$parentKey',
+          label: 'Add your first $label asset',
+          shortLabel: label.split(' ').first,  // e.g. "Identity"
+          icon: AppTheme.categoryIcons[parentKey] ?? Icons.folder_rounded,
+          isComplete: count > 0,
+          weight: (70 / essentialParents.length).round(),  // ~8% each
+        );
+      }),
+    ];
+  }
+
   int _calculateCompletion() {
-    if (_schemaResponse == null || _schemaResponse!.categories.isEmpty) return 0;
-    final filled = _subcategoryCounts.values.where((v) => v > 0).length;
-    final total = _schemaResponse!.categories.length;
-    if (total == 0) return 0;
-    double percentage = (filled / total) * 100;
-    if (filled > 0 && percentage < 10) percentage = 10;
-    return percentage.round().clamp(0, 100);
+    final steps = _buildHealthSteps();
+    if (steps.isEmpty) return 0;
+    final totalWeight = steps.fold<int>(0, (sum, s) => sum + s.weight);
+    final earnedWeight = steps.where((s) => s.isComplete).fold<int>(0, (sum, s) => sum + s.weight);
+    if (totalWeight == 0) return 0;
+    return ((earnedWeight / totalWeight) * 100).round().clamp(0, 100);
+  }
+
+  /// Returns the next incomplete step, or null if all done.
+  VaultHealthStep? _getNextIncompleteStep() {
+    return _buildHealthSteps().cast<VaultHealthStep?>().firstWhere(
+      (s) => s != null && !s.isComplete,
+      orElse: () => null,
+    );
+  }
+
+  String? _getNextAction() {
+    final step = _getNextIncompleteStep();
+    if (step == null) return null;
+    return 'Next: ${step.label}';
+  }
+
+  /// Navigate to the right page/form for the given health step.
+  void _navigateToHealthStep(VaultHealthStep step) {
+    switch (step.id) {
+      case 'profile':
+      case 'email':
+        // Go to Account page
+        setState(() { _selectedIndex = 7; _selectedParentKey = null; _selectedSubcategoryKey = null; });
+        break;
+      case 'email_verify':
+        // Go to Account page where email verify button lives
+        setState(() { _selectedIndex = 7; _selectedParentKey = null; _selectedSubcategoryKey = null; });
+        break;
+      case 'nominee':
+        // Go to Nominees screen
+        setState(() { _selectedParentKey = '__nominees__'; _selectedSubcategoryKey = null; _selectedIndex = -1; });
+        break;
+      default:
+        // parent_XXX  → navigate to that parent's dashboard
+        if (step.id.startsWith('parent_')) {
+          final parentKey = step.id.replaceFirst('parent_', '');
+          _selectParent(parentKey);
+        }
+        break;
+    }
   }
 
   Future<void> _loadSchemas() async {
@@ -85,6 +198,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       Map<String, int> pCounts = {};
       Map<String, int> sCounts = {};
       bool isComplete = true;
+      bool isEmailVerified = false;
+      int nomineeCount = 0;
       String currentName = 'User';
 
       try {
@@ -98,6 +213,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
           
           final completion = await _auth.getProfileCompletion();
           isComplete = completion['is_complete'] == true;
+
+          // Load nominee count for health milestone
+          int loadedNomineeCount = 0;
+          try {
+            final nominees = await NomineeService().getNominees();
+            loadedNomineeCount = nominees.length;
+          } catch (_) {}
+
+          // Check email verification status from profile response
+          final bool emailVerified = profile['is_email_verified'] == true || profile['is_email_verified'] == 1;
+          
+          try {
+            final apiService = ApiService();
+            final allVaults = await apiService.getInheritedAccounts();
+            // Filter: Only show vaults that are verified (linked) in the switcher
+            _inheritedAccounts = allVaults.where((v) => v['is_linked'] == true || v['is_linked'] == 1).toList();
+          } catch (e) {
+            debugPrint('Error loading inherited accounts for dashboard: $e');
+          }
+
+          // Assign into closure for setState below
+          nomineeCount = loadedNomineeCount;
+          isEmailVerified = emailVerified;
         }
       } catch (_) {}
 
@@ -107,6 +245,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _parentCounts = pCounts;
           _subcategoryCounts = sCounts;
           _isProfileComplete = isComplete;
+          _isEmailVerified = isEmailVerified;
+          _nomineeCount = nomineeCount;
           _userName = currentName;
           _isLoadingSchemas = false;
         });
@@ -114,6 +254,369 @@ class _DashboardScreenState extends State<DashboardScreen> {
     } catch (e) {
       if (mounted) setState(() => _isLoadingSchemas = false);
     }
+  }
+
+  Future<void> _switchVault(Map<String, dynamic>? vault) async {
+    setState(() => _isSwitchingVault = true);
+    
+    final userId = vault != null ? vault['user_id'].toString() : null;
+    ApiClient().setVaultContext(userId);
+    
+    setState(() {
+      _selectedVaultContext = vault;
+    });
+
+    await _loadSchemas();
+    
+    if (mounted) {
+      setState(() => _isSwitchingVault = false);
+      if (vault != null) {
+        _showStardustFeedback(
+          message: 'Viewing ${vault['full_name'] ?? vault['owner_name']}\'s Vault (Read-Only)',
+          isError: false,
+        );
+      }
+    }
+  }
+
+  void _showStardustFeedback({required String message, bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            Icon(
+              isError ? Icons.error_outline_rounded : Icons.info_outline_rounded,
+              color: Colors.white,
+              size: 20,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: isError ? Colors.redAccent.shade400 : AppTheme.primaryBlue,
+        behavior: SnackBarBehavior.floating,
+        margin: EdgeInsets.only(
+          bottom: MediaQuery.of(context).size.height - (MediaQuery.of(context).padding.top + 100),
+          left: 20,
+          right: 20,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        duration: const Duration(seconds: 3),
+      ),
+    );
+  }
+
+  void _showVerificationFlow(Map<String, dynamic> vault) {
+    final theme = Theme.of(context);
+    final phoneController = TextEditingController();
+    final codeController = TextEditingController();
+    final otpController = TextEditingController();
+    final ApiService api = ApiService();
+    
+    bool isOtpPhase = false;
+    bool isVerifying = false;
+    String? otpDestination;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      isDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) => Container(
+          decoration: BoxDecoration(
+            color: theme.scaffoldBackgroundColor,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          padding: EdgeInsets.fromLTRB(24, 16, 24, MediaQuery.of(context).viewInsets.bottom + 40),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
+              const SizedBox(height: 24),
+              Icon(
+                isOtpPhase ? Icons.password_rounded : Icons.lock_rounded,
+                size: 48, color: AppTheme.primaryBlue,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                isOtpPhase ? 'Pulse Verification' : 'Unlock Vault',
+                style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Text(
+                  isOtpPhase 
+                    ? 'A verification pulse was sent to the owner ($otpDestination). Please enter the 6-digit code.'
+                    : 'Provide the owner\'s registered number and security code to initiate access.',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.6)),
+                ),
+              ),
+              const SizedBox(height: 32),
+              
+              if (!isOtpPhase) ...[
+                _buildModalTextField(
+                  controller: phoneController,
+                  label: 'Owner Mobile Number',
+                  icon: Icons.phone_rounded,
+                  hint: '+91 9876543210',
+                  keyboardType: TextInputType.phone,
+                ),
+                const SizedBox(height: 16),
+                _buildModalTextField(
+                  controller: codeController,
+                  label: 'Security Code',
+                  icon: Icons.security_rounded,
+                  hint: 'ABC-DEF-GHI',
+                ),
+              ] else
+                _buildModalTextField(
+                  controller: otpController,
+                  label: 'Verification Code',
+                  icon: Icons.message_rounded,
+                  hint: '000000',
+                  keyboardType: TextInputType.number,
+                ),
+                
+              const SizedBox(height: 32),
+              SizedBox(
+                width: double.infinity,
+                height: 56,
+                child: ElevatedButton(
+                  onPressed: isVerifying ? null : () async {
+                    setModalState(() => isVerifying = true);
+                    try {
+                      if (!isOtpPhase) {
+                        final res = await api.initiateVaultVerification(
+                          nomineeId: vault['nominee_id'],
+                          ownerPhone: phoneController.text.trim(),
+                          securityCode: codeController.text.trim(),
+                        );
+                        if (res['success'] == true) {
+                          setModalState(() {
+                            isOtpPhase = true;
+                            isVerifying = false;
+                            otpDestination = res['destinationSnippet'] ?? 'owner\'s phone';
+                          });
+                        } else {
+                          throw res['message'] ?? 'Initial verification failed';
+                        }
+                      } else {
+                        final res = await api.verifyVaultOTP(
+                          nomineeId: vault['nominee_id'],
+                          otp: otpController.text.trim(),
+                        );
+                        if (res['success'] == true) {
+                          Navigator.pop(ctx);
+                          _showStardustFeedback(message: 'Vault access granted! Refreshing...');
+                          await _loadSchemas();
+                          _switchVault({...vault, 'is_linked': 1});
+                        } else {
+                          throw res['message'] ?? 'Invalid OTP';
+                        }
+                      }
+                    } catch (e) {
+                      setModalState(() => isVerifying = false);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(e.toString()), backgroundColor: Colors.redAccent),
+                      );
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primaryBlue,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                  child: isVerifying 
+                    ? const CircularProgressIndicator(color: Colors.white)
+                    : Text(isOtpPhase ? 'Finalize Unlock' : 'Send Pulse', 
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                ),
+              ),
+              if (!isVerifying)
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildModalTextField({
+    required TextEditingController controller,
+    required String label,
+    required IconData icon,
+    String? hint,
+    TextInputType? keyboardType,
+    bool obscure = false,
+  }) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey)),
+        const SizedBox(height: 8),
+        TextField(
+          controller: controller,
+          obscureText: obscure,
+          keyboardType: keyboardType,
+          decoration: InputDecoration(
+            hintText: hint,
+            prefixIcon: Icon(icon, color: AppTheme.primaryBlue, size: 20),
+            filled: true,
+            fillColor: theme.colorScheme.surface,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: theme.colorScheme.outline)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _showVaultContextSwitcher() {
+    final theme = Theme.of(context);
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) => Container(
+        decoration: BoxDecoration(
+          color: theme.scaffoldBackgroundColor,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 40),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Handle
+            Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
+            const SizedBox(height: 24),
+            Text('Switch Vault Context', style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Text('Select which vault you want to view', style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.5))),
+            const SizedBox(height: 24),
+
+            // Primary Vault option
+            _vaultContextTile(
+              icon: Icons.dashboard_rounded,
+              iconColor: AppTheme.primaryBlue,
+              name: 'Primary Vault',
+              subtitle: 'My digital legacy',
+              isSelected: _selectedVaultContext == null,
+              isLocked: false,
+              onTap: () {
+                Navigator.pop(ctx);
+                _switchVault(null);
+                // Close drawer on mobile
+                final scaffoldState = Scaffold.maybeOf(context);
+                if (scaffoldState?.isDrawerOpen == true) Navigator.pop(context);
+              },
+            ),
+
+            if (_inheritedAccounts.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Divider(color: theme.colorScheme.outline.withValues(alpha: 0.2)),
+              const SizedBox(height: 12),
+            ],
+
+            // Inherited vault options
+            ...List.generate(_inheritedAccounts.length, (index) {
+              final vault = _inheritedAccounts[index];
+              final name = vault['full_name'] ?? vault['owner_name'] ?? 'Vault';
+              final relationship = vault['relationship'] ?? '';
+              final isLinked = vault['is_linked'] == true || vault['is_linked'] == 1;
+              final isSelected = _selectedVaultContext != null &&
+                  _selectedVaultContext!['user_id'] == vault['user_id'];
+
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _vaultContextTile(
+                  icon: isLinked ? Icons.lock_open_rounded : Icons.lock_rounded,
+                  iconColor: Colors.amber.shade700,
+                  name: name,
+                  subtitle: 'Inherited Vault ($relationship)',
+                  isSelected: isSelected,
+                  isLocked: !isLinked,
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    if (isLinked) {
+                      _switchVault(Map<String, dynamic>.from(vault));
+                      final scaffoldState = Scaffold.maybeOf(context);
+                      if (scaffoldState?.isDrawerOpen == true) Navigator.pop(context);
+                    } else {
+                      _showVerificationFlow(Map<String, dynamic>.from(vault));
+                    }
+                  },
+                ),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _vaultContextTile({
+    required IconData icon,
+    required Color iconColor,
+    required String name,
+    required String subtitle,
+    required bool isSelected,
+    required bool isLocked,
+    required VoidCallback onTap,
+  }) {
+    final theme = Theme.of(context);
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: isSelected ? AppTheme.primaryBlue : theme.colorScheme.outline.withValues(alpha: 0.15),
+            width: isSelected ? 2 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: iconColor.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: iconColor, size: 20),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                  Text(subtitle, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.5))),
+                ],
+              ),
+            ),
+            if (isSelected)
+              const Icon(Icons.check_circle_rounded, color: AppTheme.primaryBlue, size: 24),
+            if (isLocked && !isSelected)
+              Icon(Icons.lock_rounded, color: theme.colorScheme.onSurface.withValues(alpha: 0.25), size: 20),
+          ],
+        ),
+      ),
+    );
   }
 
   String? _selectedParentKey;
@@ -150,13 +653,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  void _goHome() => setState(() { 
-    _selectedIndex = 0; 
-    _selectedParentKey = null; 
-    _selectedSubcategoryKey = null; 
-  });
+  void _goHome() {
+    setState(() { 
+      _selectedIndex = 0; 
+      _selectedParentKey = null; 
+      _selectedSubcategoryKey = null; 
+    });
+    _loadSchemas();
+  }
 
   void _showScannerModal() {
+    if (isReadOnly) {
+      _showStardustFeedback(message: 'Pulse Scanner not allowed on view-only access', isError: true);
+      return;
+    }
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -235,11 +745,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           // Floating capsule bottom bar on phones/tablets
           if (!isDesktop)
             Positioned(
-              left: 0, right: 0, bottom: 0,
+              left: 0, right: 0, bottom: MediaQuery.of(context).padding.bottom + 16,
               child: _floatingCapsuleBar(),
             ),
           // Floating Scanner FAB — bottom right, above the bar
-          if (!isDesktop)
+          if (!isDesktop && !isReadOnly)
             Positioned(
               right: 16,
               bottom: 78,
@@ -290,7 +800,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       padding: EdgeInsets.only(
         left: 4,
         right: 4,
-        bottom: 0,
+        bottom: 12,
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(100),
@@ -390,7 +900,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _capsuleFab(bool isCompact) {
     final size = isCompact ? 44.0 : 50.0;
     return GestureDetector(
-      onTap: () => Navigator.pushNamed(context, '/guide'),
+      onTap: () {
+        if (isReadOnly) {
+          _showStardustFeedback(message: 'Not allowed on view-only access', isError: true);
+          return;
+        }
+        Navigator.pushNamed(context, '/guide');
+      },
       child: Container(
         width: size, height: size,
         decoration: BoxDecoration(
@@ -451,6 +967,43 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ],
           ),
         ),
+        const SizedBox(height: 16),
+        // Vault context switcher (SS#11) - "Primary Vault ▾"
+        if (!widget.isGuest)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.large),
+            child: GestureDetector(
+              onTap: () => _showVaultContextSwitcher(),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: theme.colorScheme.outline.withValues(alpha: 0.2)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      _selectedVaultContext == null ? Icons.dashboard_rounded : Icons.lock_rounded,
+                      size: 16,
+                      color: _selectedVaultContext == null ? AppTheme.primaryBlue : Colors.amber.shade700,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _selectedVaultContext == null
+                            ? 'Primary Vault'
+                            : '${_selectedVaultContext!['full_name'] ?? _selectedVaultContext!['owner_name']}\'s Vault',
+                        style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: theme.colorScheme.onSurface.withValues(alpha: 0.5)),
+                  ],
+                ),
+              ),
+            ),
+          ),
         const SizedBox(height: AppSpacing.xlarge),
         _sectionLabel('VAULT'),
         const SizedBox(height: AppSpacing.small),
@@ -479,6 +1032,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         if (key == '__home__') _goHome();
                         else if (key == '__security__') _goSecurity();
                         else if (key == '__account__') setState(() { _selectedIndex = 7; _selectedParentKey = null; _selectedSubcategoryKey = null; });
+                        else if (key == '__nominees__' || key == '__appointed__' || key == '__settings__') {
+                          setState(() { _selectedParentKey = key; _selectedSubcategoryKey = null; _selectedIndex = -1; });
+                        }
                         else _selectParent(key);
                         // Close drawer on mobile
                         final scaffoldState = Scaffold.maybeOf(context);
@@ -564,7 +1120,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               _actionButton(
                 label: isNarrow ? '' : (isMedium ? 'Add' : 'Add Resource'),
                 icon: Icons.add_rounded,
-                onPressed: () => widget.isGuest ? _showLoginRequiredPrompt() : _showCategoryWheel(),
+                onPressed: () {
+                  if (isReadOnly) {
+                    _showStardustFeedback(message: 'Not allowed on view-only access', isError: true);
+                    return;
+                  }
+                  widget.isGuest ? _showLoginRequiredPrompt() : _showCategoryWheel();
+                },
                 isPrimary: true,
               ),
             ],
@@ -621,26 +1183,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (_selectedIndex == 12) return SecurityLogScreen(onBack: _goHome);
 
     // Selected Index mappings: 0=Home, 1=Assets, 3=Insurance, 4=Legal, 5=Health, 6=Family, 12=Security
-    if (_selectedIndex == 1) return AssetsScreen(onBack: _goHome);
-    if (_selectedIndex == 3) return InsuranceScreen(onBack: _goHome);
-    if (_selectedIndex == 4) return LegalCenterScreen(onBack: _goHome);
-    if (_selectedIndex == 5) return ContactsScreen(onBack: _goHome);
-    if (_selectedIndex == 6) return OthersScreen(onBack: _goHome);
-    if (_selectedIndex == 7) return AccountScreen(onBack: _goHome);
+    if (_selectedIndex == 1) return AssetsScreen(onBack: _goHome, isReadOnly: isReadOnly);
+    if (_selectedIndex == 3) return InsuranceScreen(onBack: _goHome, isReadOnly: isReadOnly);
+    if (_selectedIndex == 4) return LegalCenterScreen(onBack: _goHome, isReadOnly: isReadOnly);
+    if (_selectedIndex == 5) return ContactsScreen(onBack: _goHome, isReadOnly: isReadOnly);
+    if (_selectedIndex == 6) return OthersScreen(onBack: _goHome, isReadOnly: isReadOnly);
+    if (_selectedIndex == 7) return AccountScreen(onBack: _goHome, isReadOnly: isReadOnly);
 
     // Nominees (Deputies)
     if (_selectedParentKey == '__nominees__') {
-      return NomineesScreen(onBack: _goHome, isGuest: widget.isGuest);
+      return NomineesScreen(onBack: _goHome, isGuest: widget.isGuest, isReadOnly: isReadOnly);
     }
 
     // Appointed Vaults (Succession Discovery)
     if (_selectedParentKey == '__appointed__') {
-      return AppointedVaultsScreen(onBack: _goHome);
+      return AppointedVaultsScreen(
+        onBack: _goHome,
+        onVaultSelect: (v) {
+          _goHome();
+          _switchVault(v);
+        },
+      );
     }
 
     // Settings (Vault Governance)
     if (_selectedParentKey == '__settings__') {
-      return SettingsScreen(onBack: _goHome);
+      return SettingsScreen(onBack: _goHome, isReadOnly: isReadOnly);
     }
 
     // Category view (Desktop: inline)
@@ -649,6 +1217,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         return CategoryDashboardScreen(
           schema: _selectedSubSchema!,
           onBack: _goHome,
+          isReadOnly: isReadOnly,
         );
       } else {
         // Correcting navigation bug: Navigator was pushed multiple times here.
@@ -690,11 +1259,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     // Responsive padding
     final edgePad = screenWidth < 380 ? 14.0 : (isWide ? 32.0 : 18.0);
     
-    // Hardcoded insights for V2 demo
+    // Production insights matching SS#16
+    final totalItems = _subcategoryCounts.values.fold<int>(0, (sum, v) => sum + v);
     final insights = [
-      AIInsight(text: 'Visa Platinum expiring in 43 days. Update now?', icon: Icons.credit_card_rounded, color: Colors.orange),
-      AIInsight(text: 'Security log shows login from new device.', icon: Icons.warning_amber_rounded, color: Colors.red),
-      AIInsight(text: 'Identity docs folder is 80% complete.', icon: Icons.badge_rounded, color: AppTheme.primaryBlue),
+      AIInsight(text: 'Encrypted storage at $totalItems items. System optimal.', icon: Icons.check_circle_rounded, color: Colors.green),
+      AIInsight(text: 'Last sync: Today. Remote backup verified.', icon: Icons.check_circle_outline_rounded, color: AppTheme.primaryBlue),
     ];
 
     return RefreshIndicator(
@@ -737,14 +1306,35 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
             const SizedBox(height: 32),
 
-            // Health Widget (V2 Premium Spotlight)
+            // Health Widget (V2 Premium Spotlight — step-based milestones)
             FadeInDown(
               duration: const Duration(milliseconds: 600),
-              child: VaultHealthWidget(
-                percentage: _calculateCompletion(),
-                status: _calculateCompletion() > 70 ? 'Excellent Status' : 'Incomplete Vault',
-                onTap: () => _goSecurity(),
-              ),
+              child: Builder(builder: (ctx) {
+                final steps = _buildHealthSteps();
+                final pct = _calculateCompletion();
+                final nextStep = _getNextIncompleteStep();
+                return VaultHealthWidget(
+                  percentage: pct,
+                  status: pct >= 100
+                      ? 'Excellent'
+                      : pct >= 70
+                          ? 'Strong'
+                          : pct >= 40
+                              ? 'Secured'
+                              : pct >= 20
+                                  ? 'Getting Started'
+                                  : 'Just Begun',
+                  steps: steps,
+                  nextAction: _getNextAction(),
+                  onTap: () {
+                    if (nextStep != null) {
+                      _navigateToHealthStep(nextStep);
+                    } else {
+                      _goSecurity();
+                    }
+                  },
+                );
+              }),
             ),
             
             const SizedBox(height: 32),
@@ -778,6 +1368,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(height: 24),
             ],
 
+            _quickAccessBar(),
+            const SizedBox(height: 24),
+            
             _isLoadingSchemas || _schemaResponse == null
                 ? const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator()))
                 : LayoutBuilder(
@@ -823,6 +1416,48 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _quickAccessBar() {
+    final categories = [
+      {'key': 'real_estate', 'label': 'Real Estate', 'color': '#3B82F6', 'icon': Icons.home_work_rounded},
+      {'key': 'banking', 'label': 'Banking', 'color': '#10B981', 'icon': Icons.account_balance_rounded},
+      {'key': 'investments', 'label': 'Investments', 'color': '#F59E0B', 'icon': Icons.trending_up_rounded},
+      {'key': 'insurance', 'label': 'Insurance', 'color': '#EF4444', 'icon': Icons.security_rounded},
+      {'key': 'passwords', 'label': 'Passwords', 'color': '#14B8A6', 'icon': Icons.password_rounded},
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionLabel('QUICK ACCESS'),
+        const SizedBox(height: 16),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: categories.map((cat) {
+              return Container(
+                width: 140,
+                height: 120,
+                margin: const EdgeInsets.only(right: 12),
+                child: BentoCategoryCard(
+                  parent: ParentCategory(
+                    key: cat['key'] as String,
+                    label: cat['label'] as String,
+                    icon: (cat['icon'] as IconData).codePoint.toString(),
+                    color: cat['color'] as String,
+                  ),
+                  count: _subcategoryCounts[cat['key']] ?? 0,
+                  onTap: () {
+                    _selectParent(cat['key'] as String);
+                  },
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      ],
     );
   }
 

@@ -15,7 +15,8 @@ import '../../services/insurance_service.dart';
 class InsuranceScreen extends StatefulWidget {
   final VoidCallback? onBack;
   final bool isGuest;
-  const InsuranceScreen({super.key, this.onBack, this.isGuest = false});
+  final bool isReadOnly;
+  const InsuranceScreen({super.key, this.onBack, this.isGuest = false, this.isReadOnly = false});
 
   @override
   State<InsuranceScreen> createState() => _InsuranceScreenState();
@@ -207,7 +208,7 @@ class _InsuranceScreenState extends State<InsuranceScreen> {
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: widget.isReadOnly ? null : FloatingActionButton(
         onPressed: _addPolicy,
         backgroundColor: Theme.of(context).colorScheme.primary,
         child: const Icon(Icons.add_rounded, color: Colors.white),

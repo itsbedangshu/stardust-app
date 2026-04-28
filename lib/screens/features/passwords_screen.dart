@@ -11,7 +11,8 @@ import '../../services/password_service.dart';
 class PasswordsScreen extends StatefulWidget {
   final VoidCallback? onBack;
   final bool isGuest;
-  const PasswordsScreen({super.key, this.onBack, this.isGuest = false});
+  final bool isReadOnly;
+  const PasswordsScreen({super.key, this.onBack, this.isGuest = false, this.isReadOnly = false});
 
   @override
   State<PasswordsScreen> createState() => _PasswordsScreenState();
@@ -149,7 +150,7 @@ class _PasswordsScreenState extends State<PasswordsScreen> {
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: widget.isReadOnly ? null : FloatingActionButton(
         onPressed: _addPassword,
         backgroundColor: Theme.of(context).colorScheme.primary,
         child: const Icon(Icons.add_rounded, color: Colors.white),

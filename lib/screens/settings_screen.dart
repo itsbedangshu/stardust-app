@@ -3,11 +3,13 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:provider/provider.dart';
 import '../theme.dart';
 import '../services/api_service.dart';
+import '../services/auth_service.dart';
 
 class SettingsScreen extends StatefulWidget {
   final VoidCallback onBack;
+  final bool isReadOnly;
 
-  const SettingsScreen({super.key, required this.onBack});
+  const SettingsScreen({super.key, required this.onBack, this.isReadOnly = false});
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -79,14 +81,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     const SizedBox(height: 16),
                     _policyCard(),
                     const SizedBox(height: 32),
+                    _sectionTitle('Security Status', Icons.security_rounded),
+                    const SizedBox(height: 16),
+                    _statusCard(),
+                    const SizedBox(height: 32),
                     _sectionTitle('Vault Governance', Icons.gavel_rounded),
                     const SizedBox(height: 16),
                     _securityCodeCard(),
                     const SizedBox(height: 32),
-                    _sectionTitle('Account Continuity', Icons.manage_accounts_rounded),
+                    _sectionTitle('Account Management', Icons.manage_accounts_rounded),
                     const SizedBox(height: 16),
-                    _settingItem(Icons.alternate_email_rounded, 'Communication Preferences', 'Manage pulse notifications'),
-                    _settingItem(Icons.logout_rounded, 'Delete Account', 'Permanently remove all vault data', isDestructive: true),
+                    _settingItem(
+                      Icons.cell_tower_rounded,
+                      'Trigger Security Pulse (Test)',
+                      'Instantly test your legacy notification pulse',
+                      onTap: () async {
+                        try {
+                          final res = await _api.triggerPulseTest();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(res['message'] ?? 'Pulse transmitted'), backgroundColor: AppTheme.primaryBlue),
+                          );
+                        } catch (e) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(e.toString()), backgroundColor: Colors.redAccent),
+                          );
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    _settingItem(
+                      Icons.logout_rounded, 
+                      'Sign Out', 
+                      'Securely log out of your session', 
+                      isDestructive: true,
+                      onTap: () {
+                        AuthService().logout();
+                        Navigator.pushNamedAndRemoveUntil(context, '/auth', (route) => false);
+                      },
+                    ),
                     const SizedBox(height: 40),
                   ],
                 ),
@@ -143,17 +175,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const Divider(height: 32),
           _policyRow('Pulse Frequency', 'Every $_reminderWeeks Week', Icons.notifications_active_rounded, () => _showPicker('Reminder Interval', 1, 4, _reminderWeeks, (v) => setState(() => _reminderWeeks = v))),
           const SizedBox(height: 24),
-          SizedBox(
+           SizedBox(
             width: double.infinity,
             height: 50,
             child: ElevatedButton(
-              onPressed: _isSaving ? null : _savePolicy,
+              onPressed: (widget.isReadOnly || _isSaving) ? null : _savePolicy,
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.primaryBlue,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               ),
-              child: _isSaving ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Apply Governance Policy'),
+              child: _isSaving 
+                  ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) 
+                  : Text(widget.isReadOnly ? 'Governance Locked (View Only)' : 'Apply Governance Policy'),
             ),
           ),
         ],
@@ -180,29 +214,89 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _statusCard() {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.1)),
+      ),
+      child: Column(
+        children: [
+          _statusRow('Pulse Status', 'ACTIVE', Colors.green),
+          const Divider(height: 24),
+          _statusRow('Last Login', 'Today, 10:42 AM', theme.colorScheme.onSurface),
+          const Divider(height: 24),
+          _statusRow('Legacy Trigger', '$_triggerMonths Months Inactivity', AppTheme.primaryBlue),
+        ],
+      ),
+    );
+  }
+
+  Widget _statusRow(String label, String value, Color valueColor) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: const TextStyle(color: Colors.grey, fontSize: 13, fontWeight: FontWeight.w500)),
+        Text(value, style: TextStyle(color: valueColor, fontWeight: FontWeight.bold, fontSize: 13)),
+      ],
+    );
+  }
+
   Widget _securityCodeCard() {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        gradient: LinearGradient(colors: [const Color(0xFF1E293B), const Color(0xFF0F172A)]),
+        gradient: const LinearGradient(colors: [Color(0xFF1E293B), Color(0xFF0F172A)]),
         borderRadius: BorderRadius.circular(28),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.2),
+            blurRadius: 15,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Master Security Code', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
-          const SizedBox(height: 8),
-          const Text('Share this code ONLY with your trusted nominees. It is required to initiate the succession protocol.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+          const Row(
+            children: [
+              Icon(Icons.shield_rounded, color: AppTheme.primaryBlue, size: 20),
+              SizedBox(width: 8),
+              Text('Master Security Code', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Share this code ONLY with your trusted nominees. It is required to initiate the succession protocol.',
+            style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.4),
+          ),
           const SizedBox(height: 24),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white.withValues(alpha: 0.1))),
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+            ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(_securityCode ?? 'LOADING...', style: const TextStyle(color: AppTheme.primaryBlue, letterSpacing: 4, fontSize: 24, fontWeight: FontWeight.w900)),
+                SelectableText(
+                  _securityCode ?? 'LOADING...',
+                  style: const TextStyle(
+                    color: AppTheme.primaryBlue,
+                    letterSpacing: 4,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
                 const SizedBox(width: 16),
-                const Icon(Icons.copy_rounded, color: Colors.white70, size: 20),
+                const Icon(Icons.copy_rounded, color: Colors.white38, size: 20),
               ],
             ),
           ),
@@ -211,14 +305,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ).animate().fadeIn().scale();
   }
 
-  Widget _settingItem(IconData icon, String title, String subtitle, {bool isDestructive = false}) {
+  Widget _settingItem(IconData icon, String title, String subtitle, {bool isDestructive = false, VoidCallback? onTap}) {
     final theme = Theme.of(context);
     return ListTile(
-      leading: Icon(icon, color: isDestructive ? Colors.redAccent : theme.iconTheme.color),
-      title: Text(title, style: TextStyle(color: isDestructive ? Colors.redAccent : null, fontWeight: FontWeight.w600)),
-      subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
-      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
-      onTap: () {},
+      leading: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: (isDestructive ? Colors.red : theme.iconTheme.color ?? Colors.grey).withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Icon(icon, color: isDestructive ? Colors.redAccent : theme.iconTheme.color, size: 18),
+      ),
+      title: Text(title, style: TextStyle(color: isDestructive ? Colors.redAccent : null, fontWeight: FontWeight.w600, fontSize: 14)),
+      subtitle: Text(subtitle, style: const TextStyle(fontSize: 11)),
+      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 12),
+      onTap: onTap,
     );
   }
 

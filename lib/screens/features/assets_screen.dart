@@ -17,7 +17,8 @@ import '../../services/asset_service.dart';
 class AssetsScreen extends StatefulWidget {
   final VoidCallback? onBack;
   final bool isGuest;
-  const AssetsScreen({super.key, this.onBack, this.isGuest = false});
+  final bool isReadOnly;
+  const AssetsScreen({super.key, this.onBack, this.isGuest = false, this.isReadOnly = false});
 
   @override
   State<AssetsScreen> createState() => _AssetsScreenState();
@@ -174,7 +175,7 @@ class _AssetsScreenState extends State<AssetsScreen> with SingleTickerProviderSt
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: widget.isReadOnly ? null : FloatingActionButton(
         onPressed: _addAsset,
         backgroundColor: Theme.of(context).colorScheme.primary,
         child: const Icon(Icons.add_rounded, color: Colors.white),

@@ -6,11 +6,13 @@ import '../theme.dart';
 class BenefitModal extends StatefulWidget {
   final Map<String, dynamic> item;
   final VoidCallback onUpdate;
+  final bool isReadOnly;
 
   const BenefitModal({
     super.key,
     required this.item,
     required this.onUpdate,
+    this.isReadOnly = false,
   });
 
   @override
@@ -48,7 +50,7 @@ class _BenefitModalState extends State<BenefitModal> with SingleTickerProviderSt
     if (benefitsRaw != null && benefitsRaw is List) {
       _benefits = benefitsRaw.cast<String>();
       _animationController.forward();
-    } else {
+    } else if (!widget.isReadOnly) {
       _fetchBenefits();
     }
   }
@@ -252,15 +254,16 @@ class _BenefitModalState extends State<BenefitModal> with SingleTickerProviderSt
             style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.4)),
           ),
           const SizedBox(height: 24),
-          OutlinedButton.icon(
-            onPressed: _fetchBenefits,
-            icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
-            label: const Text('Regenerate Benefits'),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          if (!widget.isReadOnly)
+            OutlinedButton.icon(
+              onPressed: _fetchBenefits,
+              icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
+              label: const Text('Regenerate Benefits'),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
             ),
-          ),
         ],
       ),
     );

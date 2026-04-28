@@ -12,12 +12,21 @@ class ApiClient {
   factory ApiClient() => _instance;
   ApiClient._internal();
 
+  String? _vaultContextUserId;
+
+  void setVaultContext(String? userId) {
+    _vaultContextUserId = userId;
+  }
+
+  String? getVaultContext() => _vaultContextUserId;
+
   Future<Map<String, String>> _getHeaders() async {
     final token = await _storage.read(key: 'jwt_token');
     return {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
       if (token != null) 'Authorization': 'Bearer $token',
+      if (_vaultContextUserId != null) 'X-Vault-Context': _vaultContextUserId!,
     };
   }
 

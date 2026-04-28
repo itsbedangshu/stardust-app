@@ -16,7 +16,8 @@ import 'package:flutter/material.dart';
 class ContactsScreen extends StatefulWidget {
   final VoidCallback? onBack;
   final bool isGuest;
-  const ContactsScreen({super.key, this.onBack, this.isGuest = false});
+  final bool isReadOnly;
+  const ContactsScreen({super.key, this.onBack, this.isGuest = false, this.isReadOnly = false});
 
   @override
   State<ContactsScreen> createState() => _ContactsScreenState();
@@ -216,7 +217,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: widget.isReadOnly ? null : FloatingActionButton(
         onPressed: _addContact,
         backgroundColor: Theme.of(context).colorScheme.primary,
         child: const Icon(Icons.add_rounded, color: Colors.white),

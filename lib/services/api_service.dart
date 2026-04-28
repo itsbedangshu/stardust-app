@@ -33,6 +33,30 @@ class ApiService {
     return jsonDecode(response.body);
   }
 
+  Future<Map<String, dynamic>> initiateVaultVerification({
+    required int nomineeId,
+    required String ownerPhone,
+    required String securityCode,
+  }) async {
+    final response = await _api.post('/auth/initiate-link-verification', {
+      'nomineeId': nomineeId,
+      'ownerPhone': ownerPhone,
+      'securityCode': securityCode,
+    });
+    return jsonDecode(response.body);
+  }
+
+  Future<Map<String, dynamic>> verifyVaultOTP({
+    required int nomineeId,
+    required String otp,
+  }) async {
+    final response = await _api.post('/auth/verify-link-otp', {
+      'nomineeId': nomineeId,
+      'otp': otp,
+    });
+    return jsonDecode(response.body);
+  }
+
   // ─── Succession Claims ───
   Future<List<dynamic>> getInheritedAccounts() async {
     final response = await _api.get('/succession/inherited-accounts');
@@ -74,5 +98,10 @@ class ApiService {
     var response = await request.send();
     var responseBody = await response.stream.bytesToString();
     return jsonDecode(responseBody);
+  }
+
+  Future<Map<String, dynamic>> triggerPulseTest() async {
+    final response = await _api.post('/auth/trigger-pulse-test', {});
+    return jsonDecode(response.body);
   }
 }

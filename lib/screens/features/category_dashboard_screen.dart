@@ -14,8 +14,14 @@ import '../../widgets/glass_card.dart';
 class CategoryDashboardScreen extends StatefulWidget {
   final CategorySchema schema;
   final VoidCallback? onBack;
+  final bool isReadOnly;
 
-  const CategoryDashboardScreen({super.key, required this.schema, this.onBack});
+  const CategoryDashboardScreen({
+    super.key,
+    required this.schema,
+    this.onBack,
+    this.isReadOnly = false,
+  });
 
   @override
   State<CategoryDashboardScreen> createState() => _CategoryDashboardScreenState();
@@ -281,7 +287,7 @@ class _CategoryDashboardScreenState extends State<CategoryDashboardScreen> {
       ),
 
       // ─── FAB ───
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: widget.isReadOnly ? null : FloatingActionButton.extended(
         onPressed: _showAddForm,
         backgroundColor: categoryColor,
         foregroundColor: Colors.white,
@@ -331,6 +337,7 @@ class _CategoryDashboardScreenState extends State<CategoryDashboardScreen> {
               schema: widget.schema,
               item: item,
               onUpdate: _loadItems,
+              isReadOnly: widget.isReadOnly,
             ),
           ),
         );

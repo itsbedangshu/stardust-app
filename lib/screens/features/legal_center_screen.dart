@@ -15,7 +15,8 @@ import 'package:flutter/material.dart';
 class LegalCenterScreen extends StatefulWidget {
   final VoidCallback? onBack;
   final bool isGuest;
-  const LegalCenterScreen({super.key, this.onBack, this.isGuest = false});
+  final bool isReadOnly;
+  const LegalCenterScreen({super.key, this.onBack, this.isGuest = false, this.isReadOnly = false});
 
   @override
   State<LegalCenterScreen> createState() => _LegalCenterScreenState();
@@ -213,7 +214,7 @@ class _LegalCenterScreenState extends State<LegalCenterScreen> {
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: widget.isReadOnly ? null : FloatingActionButton(
         onPressed: _addDoc,
         backgroundColor: Theme.of(context).colorScheme.primary,
         child: const Icon(Icons.upload_file_rounded, color: Colors.white),

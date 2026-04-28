@@ -47,6 +47,7 @@ class _AppointedVaultsScreenState extends State<AppointedVaultsScreen> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
+    final combinedVaults = [..._vaults, ..._opportunities];
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: Column(
@@ -61,18 +62,12 @@ class _AppointedVaultsScreenState extends State<AppointedVaultsScreen> {
                     child: ListView(
                       padding: const EdgeInsets.all(20),
                       children: [
-                        if (_opportunities.isNotEmpty) ...[
-                          _sectionTitle('Discovery', Icons.search_rounded),
-                          const SizedBox(height: 12),
-                          ..._opportunities.map((o) => _opportunityCard(o)),
-                          const SizedBox(height: 32),
-                        ],
                         _sectionTitle('Appointed Vaults', Icons.verified_user_rounded),
                         const SizedBox(height: 12),
-                        if (_vaults.isEmpty)
+                        if (combinedVaults.isEmpty)
                           _emptyState()
                         else
-                          ..._vaults.map((v) => _vaultCard(v)),
+                          ...combinedVaults.map((v) => _vaultCard(v)),
                       ],
                     ),
                   ),
@@ -114,48 +109,11 @@ class _AppointedVaultsScreenState extends State<AppointedVaultsScreen> {
     );
   }
 
-  Widget _opportunityCard(dynamic o) {
-    final theme = Theme.of(context);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.primaryBlue.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppTheme.primaryBlue.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        children: [
-          const CircleAvatar(
-            backgroundColor: AppTheme.primaryBlue,
-            child: Icon(Icons.link_rounded, color: Colors.white),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(o['owner_name'] ?? 'Unknown Owner', style: const TextStyle(fontWeight: FontWeight.bold)),
-                Text('Listed as: ${o['relationship']}', style: theme.textTheme.bodySmall),
-              ],
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () => _showLinkDialog(o),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryBlue,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            child: const Text('Link Account'),
-          ),
-        ],
-      ),
-    ).animate().fadeIn().slideX();
-  }
-
   Widget _vaultCard(dynamic v) {
     final theme = Theme.of(context);
+    final ownerName = v['full_name'] ?? v['owner_name'] ?? 'Vault Owner';
+    final relationship = v['relationship'] ?? 'Unknown';
+    
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
@@ -164,24 +122,32 @@ class _AppointedVaultsScreenState extends State<AppointedVaultsScreen> {
         border: Border.all(color: theme.dividerColor.withValues(alpha: 0.1)),
       ),
       child: InkWell(
-        onTap: () => _openClaimScreen(v),
+        onTap: () => _showUnlockDialog(v),
         borderRadius: BorderRadius.circular(24),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              _profileImage(v['full_name']),
+              _profileImage(ownerName),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(v['full_name'] ?? 'Vault Owner', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                    Text('Relationship: ${v['relationship']}', style: theme.textTheme.bodySmall),
+                    Row(
+                      children: [
+                        const Icon(Icons.lock_rounded, size: 14, color: Colors.grey),
+                        const SizedBox(width: 4),
+                        Text('Locked Vault', style: theme.textTheme.bodySmall?.copyWith(color: Colors.grey, fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(ownerName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    Text('Listed as: $relationship', style: theme.textTheme.bodySmall),
                   ],
                 ),
               ),
-              const Icon(Icons.arrow_forward_ios_rounded, size: 16, color: Colors.grey),
+              const Icon(Icons.lock_outline_rounded, size: 20, color: Colors.grey),
             ],
           ),
         ),
@@ -226,16 +192,23 @@ class _AppointedVaultsScreenState extends State<AppointedVaultsScreen> {
     );
   }
 
-  void _showLinkDialog(dynamic o) {
+  void _showUnlockDialog(dynamic v) {
     final codeController = TextEditingController();
+    final ownerName = v['full_name'] ?? v['owner_name'] ?? 'Vault Owner';
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Link Vault'),
+        title: Row(
+          children: [
+            const Icon(Icons.lock_rounded, color: AppTheme.primaryBlue),
+            const SizedBox(width: 8),
+            const Text('Unlock Vault'),
+          ],
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('To link ${o['owner_name']}\'s vault, please enter the 9-character security code provided to you by the owner.'),
+            Text('To securely access $ownerName\'s vault, please enter the 9-character security code provided to you by the owner.'),
             const SizedBox(height: 20),
             TextField(
               controller: codeController,
@@ -243,6 +216,7 @@ class _AppointedVaultsScreenState extends State<AppointedVaultsScreen> {
                 labelText: 'Security Code',
                 hintText: 'XXX-XXX-XXX',
                 border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.security_rounded),
               ),
               textCapitalization: TextCapitalization.characters,
             ),
@@ -253,17 +227,20 @@ class _AppointedVaultsScreenState extends State<AppointedVaultsScreen> {
           ElevatedButton(
             onPressed: () async {
               try {
-                final res = await _api.linkNomineeAccount(o['nominee_id'], codeController.text);
+                final res = await _api.linkNomineeAccount(v['nominee_id'], codeController.text);
                 if (res['success']) {
                   Navigator.pop(context);
-                  _loadAll();
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Vault linked successfully!')));
+                  _openClaimScreen(v);
                 }
               } catch (e) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to link: $e')));
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Verification Failed: $e')));
               }
             },
-            child: const Text('Link'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primaryBlue,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Verify & Unlock'),
           ),
         ],
       ),

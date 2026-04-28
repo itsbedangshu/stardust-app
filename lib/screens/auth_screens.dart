@@ -73,11 +73,21 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
     );
   }
 
+  String _normalizePhone(String input) {
+    String cleaned = input.trim().replaceAll(' ', '');
+    if (cleaned.isEmpty) return cleaned;
+    if (!cleaned.startsWith('+') && cleaned.length >= 10 && RegExp(r'^\d+$').hasMatch(cleaned)) {
+      return '+91$cleaned';
+    }
+    return cleaned;
+  }
+
   Future<void> _handleLogin() async {
     setState(() => _isLoading = true);
     try {
+      final identifier = _normalizePhone(_loginIdentifierController.text);
       final result = await _auth.login(
-        _loginIdentifierController.text.trim(),
+        identifier,
         _loginPasswordController.text,
       );
       if (mounted) {
@@ -105,10 +115,11 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
     }
     setState(() => _isLoading = true);
     try {
+      final normalizedMobile = _normalizePhone(_signUpMobileController.text);
       final result = await _auth.register(
         fullName: _signUpNameController.text.trim(),
         email: _signUpEmailController.text.trim().isEmpty ? null : _signUpEmailController.text.trim(),
-        mobile: _signUpMobileController.text.trim(),
+        mobile: normalizedMobile,
         password: _signUpPasswordController.text,
         securityAnswers: [
           {'question_id': _selectedQuestionId, 'answer': _securityAnswerController.text.trim()}
@@ -124,7 +135,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
           'isLogin': false,
           'userId': null,
           'email': _signUpEmailController.text.trim().isEmpty ? null : _signUpEmailController.text.trim(),
-          'mobile': _signUpMobileController.text.trim(),
+          'mobile': normalizedMobile,
           'destinationSnippet': result['destinationSnippet']
         });
       }
